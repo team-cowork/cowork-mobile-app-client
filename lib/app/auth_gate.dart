@@ -34,7 +34,7 @@ class AuthGate extends StatelessWidget {
         ),
         // 인증 중에는 브라우저가 앞에 떠 있다. 콜백 사이 재탭만 막는다.
         _ => LoginView(
-          onDataGsmLogin: state is AuthInProgress
+          onGithubLogin: state is AuthInProgress
               ? null
               : () => context.read<AuthBloc>().add(
                   const AuthEvent.signInRequested(),

@@ -9,7 +9,7 @@ sealed class AuthEvent extends Equatable {
   /// 사용 중에 서버가 refresh token 을 거절해 세션이 끝났다.
   const factory AuthEvent.sessionExpired() = AuthSessionExpired;
 
-  /// DataGSM 로그인 버튼을 눌렀다.
+  /// GitHub 로그인 버튼을 눌렀다.
   const factory AuthEvent.signInRequested() = AuthSignInRequested;
 
   const factory AuthEvent.signOutRequested() = AuthSignOutRequested;
