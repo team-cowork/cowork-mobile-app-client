@@ -2,15 +2,15 @@ import 'package:cowork_design_system/design_system.dart';
 import 'package:flutter/material.dart';
 
 import '../../../../shared/widgets/base_scaffold.dart';
+import '../widgets/github_login_button.dart';
 
 /// Figma `App / Login` 화면 퍼블리싱.
 ///
-/// 다크 배경 위에 Cowork 로고 + 타이틀/서브타이틀, DataGSM 로그인 버튼을 노출한다.
+/// 다크 배경 위에 Cowork 로고 + 타이틀/서브타이틀, GitHub 로그인 버튼을 노출한다.
 class LoginView extends StatelessWidget {
-  const LoginView({super.key, this.onDataGsmLogin});
+  const LoginView({super.key, this.onGithubLogin});
 
-  /// DataGSM 로그인 버튼 탭 콜백. 실제 인증 연동 시 주입한다.
-  final VoidCallback? onDataGsmLogin;
+  final VoidCallback? onGithubLogin;
 
   @override
   Widget build(BuildContext context) {
@@ -38,7 +38,7 @@ class LoginView extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: AppSpacing.s32),
-                _DataGsmLoginButton(onPressed: onDataGsmLogin),
+                GithubLoginButton(onPressed: onGithubLogin),
               ],
             ),
           ),
@@ -64,46 +64,6 @@ class _Logo extends StatelessWidget {
         borderRadius: BorderRadius.circular(AppRadius.r20),
       ),
       child: AppIcon.logo(),
-    );
-  }
-}
-
-class _DataGsmLoginButton extends StatelessWidget {
-  const _DataGsmLoginButton({this.onPressed});
-
-  final VoidCallback? onPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    return Semantics(
-      button: true,
-      label: 'DataGSM으로 로그인',
-      child: Material(
-        color: AppColors.white,
-        borderRadius: BorderRadius.circular(AppRadius.r14),
-        child: InkWell(
-          onTap: onPressed,
-          borderRadius: BorderRadius.circular(AppRadius.r14),
-          child: SizedBox(
-            width: 256,
-            height: 51,
-            child: ExcludeSemantics(
-              child: Row(
-                // SizedBox 가 폭 256 을 강제해서 MainAxisSize.min 은 먹지 않는다.
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  AppIcon.dataGsm(),
-                  const SizedBox(width: AppSpacing.s8),
-                  Text(
-                    'DataGSM으로 로그인',
-                    style: AppFont.labelS.copyWith(color: AppColors.ink),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
     );
   }
 }

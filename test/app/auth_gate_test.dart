@@ -73,14 +73,14 @@ void main() {
     testWidgets('$name 로그인 화면에 사유를 띄우고 다시 누를 수 있다', (tester) async {
       await _pumpLoggedOut(tester, error);
 
-      await tester.tap(find.bySemanticsLabel('DataGSM으로 로그인'));
+      await tester.tap(find.bySemanticsLabel('GitHub로 로그인'));
       await tester.pumpAndSettle();
 
       expect(find.byType(LoginView), findsOneWidget);
       expect(find.text(message), findsOneWidget);
       // 진행 중(inProgress)에 멈추면 버튼이 잠긴 채 남는다.
       expect(
-        tester.widget<LoginView>(find.byType(LoginView)).onDataGsmLogin,
+        tester.widget<LoginView>(find.byType(LoginView)).onGithubLogin,
         isNotNull,
       );
     });

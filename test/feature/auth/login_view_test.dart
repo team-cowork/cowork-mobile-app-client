@@ -11,14 +11,14 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         theme: AppTheme.dark(),
-        home: LoginView(onDataGsmLogin: () => tapped = true),
+        home: LoginView(onGithubLogin: () => tapped = true),
       ),
     );
 
     expect(find.text('Cowork'), findsOneWidget);
     expect(find.text('팀 협업을 위한 올인원 워크스페이스'), findsOneWidget);
 
-    await tester.tap(find.bySemanticsLabel('DataGSM으로 로그인'));
+    await tester.tap(find.bySemanticsLabel('GitHub로 로그인'));
     expect(tapped, isTrue);
   });
 
@@ -29,13 +29,15 @@ void main() {
 
     final button = tester.getRect(find.byType(InkWell));
     final content = tester
-        .getRect(find.text('DataGSM으로 로그인'))
+        .getRect(find.text('GitHub로 로그인'))
         .expandToInclude(
           tester.getRect(
-            // 화면 위쪽 Cowork 로고와 구분해 버튼 안 DataGSM 아이콘만 잡는다.
+            // 화면 위쪽 Cowork 로고와 구분해 버튼 안 GitHub 아이콘만 잡는다.
             find.descendant(
               of: find.byType(InkWell),
-              matching: find.byType(Image),
+              matching: find.byWidgetPredicate(
+                (widget) => widget.runtimeType.toString() == 'SvgPicture',
+              ),
             ),
           ),
         );

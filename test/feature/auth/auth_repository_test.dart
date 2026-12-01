@@ -125,6 +125,38 @@ class _LoginAdapter implements HttpClientAdapter {
   void close({bool force = false}) {}
 }
 
+/// 로그인 흐름에서 콜백을 부를 때마다 다른 응답을 준다. 이어가기(202)를 흉내 낸다.
+class _SequenceAdapter implements HttpClientAdapter {
+  _SequenceAdapter({required this.authorize, required this.callbacks});
+
+  final (int, String, List<String>) authorize;
+  final List<(int, String, List<String>)> callbacks;
+  final requests = <RequestOptions>[];
+
+  @override
+  Future<ResponseBody> fetch(
+    RequestOptions options,
+    Stream<Uint8List>? requestStream,
+    Future<void>? cancelFuture,
+  ) async {
+    requests.add(options);
+    final (status, body, cookies) = options.path.endsWith('/auth/authorize')
+        ? authorize
+        : callbacks.removeAt(0);
+    return ResponseBody.fromString(
+      body,
+      status,
+      headers: {
+        Headers.contentTypeHeader: [Headers.jsonContentType],
+        'set-cookie': cookies,
+      },
+    );
+  }
+
+  @override
+  void close({bool force = false}) {}
+}
+
 /// 읽기에 실패하는 secure storage. keystore 가 손상된 기기를 흉내 낸다.
 class _BrokenStorage extends Fake implements FlutterSecureStorage {
   @override
@@ -167,7 +199,7 @@ Future<DioException> _postFailure(int status, String body) async {
 
 void main() {
   group('signIn', () {
-    const authorizationUrl = 'https://datagsm.test/authorize?state=s1';
+    const authorizationUrl = 'https://github.test/authorize?state=s1';
     const loginCookie =
         '__Host-cowork_oauth_h1=attempt-1; Path=/; Max-Age=600; HttpOnly; Secure; SameSite=None';
 
@@ -215,7 +247,10 @@ void main() {
       expect(opened, [authorizationUrl]);
       final [start, callback] = adapter.requests;
       expect(start.path, '/auth/authorize');
-      expect(start.data, {'redirect_uri': 'cowork://oauth/callback'});
+      expect(start.data, {
+        'redirect_uri': 'cowork://oauth/callback',
+        'provider': 'GITHUB',
+      });
       expect(callback.path, '/auth/callback');
       expect(callback.data, {'state': 's1', 'code': 'c1'});
       expect(callback.headers['Cookie'], '__Host-cowork_oauth_h1=attempt-1');
@@ -279,6 +314,142 @@ void main() {
         adapter.requests.last.headers['Cookie'],
         '__Host-cowork_oauth_h1=attempt-1',
       );
+    });
+
+    test('지우는 쿠키는 값이 있어도 건너뛰고 이어갈 로그인 시도 쿠키를 고른다', () async {
+      final adapter = _LoginAdapter({
+        '/auth/authorize': (
+          200,
+          jsonEncode({'authorization_url': authorizationUrl}),
+          [
+            '__Host-cowork_oauth_old=deleted; Path=/; Max-Age=0; Secure',
+            loginCookie,
+          ],
+        ),
+        '/auth/callback': tokensOk,
+      });
+      final (repository, _) = repositoryOf(adapter);
+
+      await repository.signIn();
+
+      expect(
+        adapter.requests.last.headers['Cookie'],
+        '__Host-cowork_oauth_h1=attempt-1',
+      );
+    });
+
+    group('학교 이메일 계정의 DataGSM 이어가기', () {
+      const dataGsmUrl = 'https://datagsm.test/authorize?state=s2';
+      const dataGsmCookie =
+          '__Host-cowork_oauth_h2=attempt-2; Path=/; Max-Age=600; HttpOnly; Secure; SameSite=None';
+
+      (int, String, List<String>) continueResponse({
+        List<String> cookies = const [
+          '__Host-cowork_oauth_h1=; Path=/; Max-Age=0; HttpOnly; Secure',
+          dataGsmCookie,
+        ],
+        String? url = dataGsmUrl,
+      }) => (
+        202,
+        jsonEncode({
+          'data': {'authorization_url': ?url},
+        }),
+        cookies,
+      );
+
+      test('202 가 오면 새 인가 URL 을 열고 새 쿠키로 돌아온 state·code 를 넘긴다', () async {
+        final adapter = _SequenceAdapter(
+          authorize: authorizeOk,
+          callbacks: [continueResponse(), tokensOk],
+        );
+        final callbacks = [
+          'cowork://oauth/callback?state=s1&code=c1',
+          'cowork://oauth/callback?state=s2&code=c2',
+        ];
+        final opened = <String>[];
+        FlutterSecureStorage.setMockInitialValues({});
+        final repository = AuthRepository(
+          dio: _dio(adapter),
+          storage: const FlutterSecureStorage(),
+          authenticate: ({required url, required callbackUrlScheme}) async {
+            opened.add(url);
+            return callbacks.removeAt(0);
+          },
+        );
+
+        await repository.signIn();
+
+        expect(opened, [authorizationUrl, dataGsmUrl]);
+        final callbackRequests = adapter.requests
+            .where((r) => r.path == '/auth/callback')
+            .toList();
+        expect(callbackRequests.map((r) => r.data), [
+          {'state': 's1', 'code': 'c1'},
+          {'state': 's2', 'code': 'c2'},
+        ]);
+        expect(callbackRequests.map((r) => r.headers['Cookie']), [
+          '__Host-cowork_oauth_h1=attempt-1',
+          '__Host-cowork_oauth_h2=attempt-2',
+        ]);
+        expect(repository.accessToken, 'a');
+        expect(await _storedRefreshToken(), 'r');
+      });
+
+      for (final (name, response) in [
+        ('새 인가 URL 이 없으면', continueResponse(url: null)),
+        ('새 로그인 시도 쿠키가 없으면', continueResponse(cookies: const [])),
+      ]) {
+        test('$name 두 번째 브라우저를 열지 않고 실패한다', () async {
+          final adapter = _SequenceAdapter(
+            authorize: authorizeOk,
+            callbacks: [response],
+          );
+          final opened = <String>[];
+          FlutterSecureStorage.setMockInitialValues({});
+          final repository = AuthRepository(
+            dio: _dio(adapter),
+            storage: const FlutterSecureStorage(),
+            authenticate: ({required url, required callbackUrlScheme}) async {
+              opened.add(url);
+              return 'cowork://oauth/callback?state=s1&code=c1';
+            },
+          );
+
+          await expectLater(
+            repository.signIn(),
+            throwsA(
+              isA<AuthFailure>().having(
+                (f) => f.kind,
+                'kind',
+                AuthFailureKind.invalidLoginStart,
+              ),
+            ),
+          );
+          expect(opened, [authorizationUrl]);
+          expect(await _storedRefreshToken(), isNull);
+        });
+      }
+
+      test('이어가기는 한 번만 허용한다', () async {
+        final adapter = _SequenceAdapter(
+          authorize: authorizeOk,
+          callbacks: [continueResponse(), continueResponse()],
+        );
+        var opened = 0;
+        FlutterSecureStorage.setMockInitialValues({});
+        final repository = AuthRepository(
+          dio: _dio(adapter),
+          storage: const FlutterSecureStorage(),
+          authenticate: ({required url, required callbackUrlScheme}) async {
+            opened++;
+            return 'cowork://oauth/callback?state=s$opened&code=c$opened';
+          },
+        );
+
+        await expectLater(repository.signIn(), throwsA(isA<AuthFailure>()));
+        expect(opened, 2);
+        expect(await _storedRefreshToken(), isNull);
+      });
     });
 
     test('DataGSM 이 거절하면 알림 응답을 기다리지 않고 DataGSM 사유로 실패한다', () async {
