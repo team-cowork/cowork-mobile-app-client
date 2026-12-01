@@ -58,12 +58,16 @@ typedef BrowserAuthenticate =
       required String callbackUrlScheme,
     });
 
-/// DataGSM 로그인과 Cowork 토큰 수명주기를 담당한다.
+typedef _LoginAttempt = ({String url, String cookie});
+
+/// GitHub 로그인과 Cowork 토큰 수명주기를 담당한다.
 ///
 /// PKCE·state·nonce 는 cowork-authorization 이 만들고 검증한다(서버 관리 OAuth/OIDC).
 /// 1. `/auth/authorize` 로 로그인 시도를 열어 인가 URL 과 로그인 시도 쿠키를 받는다.
-/// 2. 인가 URL 을 브라우저로 열어 DataGSM 콜백을 받는다.
+/// 2. 인가 URL 을 브라우저로 열어 GitHub 콜백을 받는다.
 /// 3. 콜백의 `state`·`code` 를 쿠키와 함께 `/auth/callback` 에 넘겨 Cowork JWT 쌍을 받는다.
+///    학교 이메일이 확인된 계정은 토큰 대신 202 와 DataGSM 인가 URL 이 오고, 2 와 3 을
+///    그 URL 로 한 번 더 한다.
 /// 4. refresh token 만 secure storage 에 남긴다. access token 은 30분짜리라 메모리로 충분하다.
 class AuthRepository {
   AuthRepository({
@@ -86,6 +90,15 @@ class AuthRepository {
   /// 1회용이고 10분 뒤 만료된다.
   static const _loginCookiePrefix = '__Host-cowork_oauth_';
 
+  /// 지난 시도의 쿠키를 지우라는 `Set-Cookie`. 값이 비어 있지 않아도 거른다.
+  static final _expiredCookie = RegExp(
+    r';\s*max-age=0\s*(;|$)',
+    caseSensitive: false,
+  );
+
+  /// GitHub 인증과, 이어지는 DataGSM 인증 한 번.
+  static const _maxLoginSteps = 2;
+
   String? _accessToken;
 
   /// 진행 중인 갱신. 동시에 부른 쪽들이 갱신을 각자 보내지 않게 묶는다.
@@ -103,7 +116,7 @@ class AuthRepository {
   /// 서버가 refresh token 을 거절해 세션이 끝났을 때 알린다.
   Stream<void> get sessionExpired => _sessionExpired.stream;
 
-  /// 브라우저를 열어 DataGSM 로그인을 수행하고 토큰까지 발급받는다.
+  /// 브라우저를 열어 GitHub 로그인을 수행하고 토큰까지 발급받는다.
   ///
   /// 로그인 시도는 성공·실패와 관계없이 한 번 쓰면 서버에서 사라진다. 실패하면 다시
   /// 부를 때 새 시도를 연다.
@@ -111,72 +124,88 @@ class AuthRepository {
     _generation++;
     final start = await _dio.post<String>(
       '/auth/authorize',
-      data: {'redirect_uri': DgsmOAuthConfig.redirectUri},
+      data: {'redirect_uri': DgsmOAuthConfig.redirectUri, 'provider': 'GITHUB'},
     );
+    var attempt = _attemptOf(start);
+
+    for (var step = 0; step < _maxLoginSteps; step++) {
+      final String callback;
+      try {
+        callback = await _authenticate(
+          url: attempt.url,
+          callbackUrlScheme: DgsmOAuthConfig.callbackUrlScheme,
+        );
+      } on PlatformException catch (e, s) {
+        // 원래 스택을 남겨야 로그에서 플러그인 쪽 원인을 따라갈 수 있다.
+        Error.throwWithStackTrace(
+          AuthFailure(
+            e.code == 'CANCELED'
+                ? AuthFailureKind.canceled
+                : AuthFailureKind.browserFailed,
+            cause: e,
+          ),
+          s,
+        );
+      }
+
+      // state 는 서버가 쿠키로 찾은 값과 비교한다(CSRF 방어). 앱은 그대로 넘기기만 한다.
+      // 빠져 있으면 서버가 거절할 게 정해져 있으니 보내지 않고 여기서 멈춘다. 거절 알림도
+      // state 없이는 서버가 맞춰 볼 수 없어 보내지 않는다.
+      final params = Uri.parse(callback).queryParameters;
+      final state = params['state'];
+      if (state == null || state.isEmpty) {
+        throw const AuthFailure(AuthFailureKind.stateMissing);
+      }
+      final code = params['code'];
+      if (code == null) {
+        final error = params['error'];
+        // 보여 줄 사유는 이미 정해졌다. 알림을 기다리면 서버·망이 느릴 때 로그인 화면이
+        // dio 시간 제한(연결 10초 + 수신 20초)만큼 진행 중에 머문다.
+        if (error != null) {
+          unawaited(_notifyLoginDenied(state, error, attempt.cookie));
+        }
+        throw AuthFailure(
+          AuthFailureKind.codeMissing,
+          // 빈 사유는 없는 것으로 봐야 Bloc 의 기본 문구가 쓰인다.
+          detail: [
+            params['error_description'],
+            params['error'],
+          ].nonNulls.where((reason) => reason.isNotEmpty).firstOrNull,
+        );
+      }
+
+      final response = await _send('/auth/callback', {
+        'state': state,
+        'code': code,
+      }, cookie: attempt.cookie);
+      if (response.statusCode == 202) {
+        attempt = _attemptOf(response);
+        continue;
+      }
+      await _saveTokens(unwrapPayload(response.data ?? ''));
+      return;
+    }
+    throw const AuthFailure(AuthFailureKind.invalidTokenResponse);
+  }
+
+  /// 로그인 시작이나 이어가기 응답에서 브라우저로 열 인가 URL 과 시도 쿠키를 꺼낸다.
+  ///
+  /// 쿠키 없이는 콜백을 서버가 받아 주지 않는다. 브라우저 로그인을 헛되이 시키지 않게
+  /// 여기서 멈춘다.
+  static _LoginAttempt _attemptOf(Response<String> response) {
     final authorizationUrl = unwrapPayload(
-      start.data ?? '',
+      response.data ?? '',
     )['authorization_url'];
-    final cookie = _loginCookieOf(start.headers);
-    // 쿠키 없이는 콜백을 서버가 받아 주지 않는다. 브라우저 로그인을 헛되이 시키지 않게
-    // 여기서 멈춘다.
+    final cookie = _loginCookieOf(response.headers);
     if (authorizationUrl is! String || cookie == null) {
       throw const AuthFailure(AuthFailureKind.invalidLoginStart);
     }
-
-    final String callback;
-    try {
-      callback = await _authenticate(
-        url: authorizationUrl,
-        callbackUrlScheme: DgsmOAuthConfig.callbackUrlScheme,
-      );
-    } on PlatformException catch (e, s) {
-      // 원래 스택을 남겨야 로그에서 플러그인 쪽 원인을 따라갈 수 있다.
-      Error.throwWithStackTrace(
-        AuthFailure(
-          e.code == 'CANCELED'
-              ? AuthFailureKind.canceled
-              : AuthFailureKind.browserFailed,
-          cause: e,
-        ),
-        s,
-      );
-    }
-
-    // state 는 서버가 쿠키로 찾은 값과 비교한다(CSRF 방어). 앱은 그대로 넘기기만 한다.
-    // 빠져 있으면 서버가 거절할 게 정해져 있으니 보내지 않고 여기서 멈춘다. 거절 알림도
-    // state 없이는 서버가 맞춰 볼 수 없어 보내지 않는다.
-    final params = Uri.parse(callback).queryParameters;
-    final state = params['state'];
-    if (state == null || state.isEmpty) {
-      throw const AuthFailure(AuthFailureKind.stateMissing);
-    }
-    final code = params['code'];
-    if (code == null) {
-      final error = params['error'];
-      // 보여 줄 사유는 이미 정해졌다. 알림을 기다리면 서버·망이 느릴 때 로그인 화면이
-      // dio 시간 제한(연결 10초 + 수신 20초)만큼 진행 중에 머문다.
-      if (error != null) unawaited(_notifyLoginDenied(state, error, cookie));
-      throw AuthFailure(
-        AuthFailureKind.codeMissing,
-        // 빈 사유는 없는 것으로 봐야 Bloc 의 기본 문구가 쓰인다.
-        detail: [
-          params['error_description'],
-          params['error'],
-        ].nonNulls.where((reason) => reason.isNotEmpty).firstOrNull,
-      );
-    }
-
-    await _saveTokens(
-      await _post('/auth/callback', {
-        'state': state,
-        'code': code,
-      }, cookie: cookie),
-    );
+    return (url: authorizationUrl, cookie: cookie);
   }
 
-  /// DataGSM 이 인가 코드 대신 오류를 돌려줬다고 서버에 알려 로그인 시도를 닫는다.
+  /// 인증 제공자가 인가 코드 대신 오류를 돌려줬다고 서버에 알려 로그인 시도를 닫는다.
   ///
-  /// 서버는 이 요청도 실패로 응답한다. 사용자에겐 서버 응답보다 DataGSM 사유가 더
+  /// 서버는 이 요청도 실패로 응답한다. 사용자에겐 서버 응답보다 제공자의 사유가 더
   /// 정확하므로 결과를 기다리지 않는다. 그래서 어떤 실패도 밖으로 던지지 않고 로그만
   /// 남긴다. 전달이 늦거나 실패해도 서버의 로그인 시도는 10분 뒤 만료된다.
   Future<void> _notifyLoginDenied(
@@ -264,7 +293,17 @@ class AuthRepository {
     String? bearer,
     String? cookie,
   }) async {
-    final response = await _dio.post<String>(
+    final response = await _send(path, body, bearer: bearer, cookie: cookie);
+    return unwrapPayload(response.data ?? '');
+  }
+
+  Future<Response<String>> _send(
+    String path,
+    Map<String, String> body, {
+    String? bearer,
+    String? cookie,
+  }) {
+    return _dio.post<String>(
       path,
       data: body,
       options: Options(
@@ -274,7 +313,6 @@ class AuthRepository {
         },
       ),
     );
-    return unwrapPayload(response.data ?? '');
   }
 
   /// 응답의 `Set-Cookie` 들에서 로그인 시도 쿠키를 `이름=값` 그대로 꺼낸다.
@@ -283,6 +321,7 @@ class AuthRepository {
   /// 를 들이지 않고 여기서 직접 넘긴다. 다른 API 도 쿠키가 필요해지면 그때 바꾼다.
   static String? _loginCookieOf(Headers headers) {
     for (final header in headers['set-cookie'] ?? const <String>[]) {
+      if (_expiredCookie.hasMatch(header)) continue;
       final pair = header.split(';').first.trim();
       final separator = pair.indexOf('=');
       if (pair.startsWith(_loginCookiePrefix) &&
