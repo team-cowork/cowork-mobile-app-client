@@ -405,6 +405,59 @@ void main() {
     expect(dioErrorMessage(e), '네트워크에 연결할 수 없습니다.');
   });
 
+  group('devSignIn', () {
+    AuthRepository repositoryOf(_LoginAdapter adapter) {
+      FlutterSecureStorage.setMockInitialValues({});
+      return AuthRepository(
+        dio: _dio(adapter),
+        storage: const FlutterSecureStorage(),
+        devCredential: 'dev-cred',
+      );
+    }
+
+    test('자격증명 헤더와 id/password 를 JSON 으로 보내고 토큰을 저장한다', () async {
+      final adapter = _LoginAdapter({
+        '/auth/dev-signin': (
+          200,
+          jsonEncode({'access_token': 'a', 'refresh_token': 'r'}),
+          const <String>[],
+        ),
+      });
+      final repository = repositoryOf(adapter);
+
+      await repository.devSignIn(id: 'dev-1', password: 'pw');
+
+      final [request] = adapter.requests;
+      expect(request.path, '/auth/dev-signin');
+      expect(request.headers['X-Dev-Credential'], 'dev-cred');
+      expect(request.contentType, Headers.jsonContentType);
+      expect(request.data, {'id': 'dev-1', 'password': 'pw'});
+      expect(repository.accessToken, 'a');
+      expect(await _storedRefreshToken(), 'r');
+    });
+
+    for (final status in [401, 403]) {
+      test('$status 는 상태 코드를 살린 DioException 으로 던지고 토큰을 남기지 않는다', () async {
+        final repository = repositoryOf(
+          _LoginAdapter({'/auth/dev-signin': (status, '', const <String>[])}),
+        );
+
+        await expectLater(
+          repository.devSignIn(id: 'dev-1', password: 'pw'),
+          throwsA(
+            isA<DioException>().having(
+              (e) => e.response?.statusCode,
+              'statusCode',
+              status,
+            ),
+          ),
+        );
+        expect(repository.accessToken, isNull);
+        expect(await _storedRefreshToken(), isNull);
+      });
+    }
+  });
+
   group('restoreSession', () {
     test('서버가 refresh token 을 거절하면 토큰을 지우고 세션 만료를 알린다', () async {
       final repository = _signedIn(_StubAdapter(401, '{"message":"expired"}'));
