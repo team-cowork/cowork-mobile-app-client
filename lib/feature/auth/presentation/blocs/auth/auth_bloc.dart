@@ -21,6 +21,7 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
     on<AuthSessionRestored>(_onSessionRestored);
     on<AuthSessionExpired>(_onSessionExpired);
     on<AuthSignInRequested>(_onSignInRequested);
+    on<AuthDevSignInRequested>(_onDevSignInRequested);
     on<AuthSignOutRequested>(_onSignOutRequested);
     _expiredSubscription = _repository.sessionExpired.listen(
       (_) => add(const AuthEvent.sessionExpired()),
@@ -62,14 +63,31 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
   Future<void> _onSignInRequested(
     AuthSignInRequested event,
     Emitter<AuthState> emit,
+  ) => _signIn(emit, _repository.signIn, _signInErrorMessage);
+
+  Future<void> _onDevSignInRequested(
+    AuthDevSignInRequested event,
+    Emitter<AuthState> emit,
+  ) => _signIn(
+    emit,
+    () => _repository.devSignIn(id: event.id, password: event.password),
+    _devSignInErrorMessage,
+  );
+
+  /// 로그인 방식과 관계없이 같은 순서로 진행한다. 진행 중 → 성공이면 로그인 상태와
+  /// 내 프로필, 실패면 [messageOf] 문구와 함께 로그아웃 상태.
+  Future<void> _signIn(
+    Emitter<AuthState> emit,
+    Future<void> Function() attempt,
+    String Function(Object error) messageOf,
   ) async {
     emit(const AuthState.inProgress());
     _profile?.forgetMe();
     try {
-      await _repository.signIn();
+      await attempt();
     } catch (e, s) {
       Logger.e('로그인 실패', tag: 'Auth', error: e, stackTrace: s);
-      emit(AuthState.unauthenticated(message: _signInErrorMessage(e)));
+      emit(AuthState.unauthenticated(message: messageOf(e)));
       return;
     }
     emit(const AuthState.authenticated());
@@ -117,6 +135,21 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
       AuthFailureKind.invalidTokenResponse => '토큰 응답 형식이 올바르지 않습니다.',
     },
     _ => '로그인에 실패했습니다.',
+  };
+
+  /// 403(게이트웨이)과 401(인증 서비스)은 본문에 읽을 사유가 없어 공통 문구로는
+  /// 둘 다 "권한이 없습니다"/"로그인이 필요합니다"가 된다. 무엇을 고쳐야 하는지
+  /// (`.env` 자격증명인지, 입력한 id/password 인지) 알 수 있게 따로 적는다.
+  static String _devSignInErrorMessage(Object error) => switch (error) {
+    DioException(response: Response(statusCode: 403)) => httpErrorMessage(
+      403,
+      '개발 자격증명이 없거나 틀렸습니다.',
+    ),
+    DioException(response: Response(statusCode: 401)) => httpErrorMessage(
+      401,
+      '아이디 또는 비밀번호가 틀렸습니다.',
+    ),
+    _ => _signInErrorMessage(error),
   };
 
   Future<void> _onSignOutRequested(

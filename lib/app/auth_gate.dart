@@ -1,4 +1,5 @@
 import 'package:cowork_app/app/main_shell.dart';
+import 'package:cowork_app/feature/auth/data/dev_sign_in_config.dart';
 import 'package:cowork_app/feature/auth/presentation/blocs/auth/auth_bloc.dart';
 import 'package:cowork_app/feature/auth/presentation/views/login_view.dart';
 import 'package:cowork_app/shared/widgets/base_scaffold.dart';
@@ -38,6 +39,12 @@ class AuthGate extends StatelessWidget {
               ? null
               : () => context.read<AuthBloc>().add(
                   const AuthEvent.signInRequested(),
+                ),
+          showDevSignIn: DevSignInConfig.enabled,
+          onDevSignIn: state is AuthInProgress
+              ? null
+              : (id, password) => context.read<AuthBloc>().add(
+                  AuthEvent.devSignInRequested(id: id, password: password),
                 ),
         ),
       },
