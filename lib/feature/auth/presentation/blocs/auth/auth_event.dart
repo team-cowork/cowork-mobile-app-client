@@ -12,6 +12,12 @@ sealed class AuthEvent extends Equatable {
   /// DataGSM 로그인 버튼을 눌렀다.
   const factory AuthEvent.signInRequested() = AuthSignInRequested;
 
+  /// debug 빌드의 개발 계정 폼에서 로그인을 눌렀다.
+  const factory AuthEvent.devSignInRequested({
+    required String id,
+    required String password,
+  }) = AuthDevSignInRequested;
+
   const factory AuthEvent.signOutRequested() = AuthSignOutRequested;
 
   @override
@@ -28,6 +34,16 @@ final class AuthSessionExpired extends AuthEvent {
 
 final class AuthSignInRequested extends AuthEvent {
   const AuthSignInRequested();
+}
+
+final class AuthDevSignInRequested extends AuthEvent {
+  const AuthDevSignInRequested({required this.id, required this.password});
+
+  final String id;
+  final String password;
+
+  @override
+  List<Object?> get props => [id, password];
 }
 
 final class AuthSignOutRequested extends AuthEvent {

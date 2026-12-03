@@ -33,6 +33,35 @@ class _FakeAuthRepository extends Fake implements AuthRepository {
   Future<void> signIn() async {
     if (signInError case final error?) throw error;
   }
+
+  /// 개발 계정 로그인에 넘어온 (id, password).
+  final devSignIns = <(String, String)>[];
+
+  @override
+  Future<void> devSignIn({required String id, required String password}) async {
+    devSignIns.add((id, password));
+    if (signInError case final error?) throw error;
+  }
+}
+
+/// [status] 로 거절된 개발 계정 로그인 요청.
+DioException _devSignInRejected(int status) => DioException(
+  requestOptions: RequestOptions(path: '/auth/dev-signin'),
+  response: Response(
+    requestOptions: RequestOptions(path: '/auth/dev-signin'),
+    statusCode: status,
+  ),
+);
+
+/// [error] 로 개발 계정 로그인이 실패했을 때 로그인 화면에 보여 줄 문구.
+Future<String?> _devSignInMessageOf(Object error) async {
+  final bloc = AuthBloc(
+    repository: _FakeAuthRepository(restores: false, signInError: error),
+  )..add(const AuthEvent.devSignInRequested(id: 'dev-1', password: 'pw'));
+  await pumpEventQueue();
+  final state = bloc.state;
+  await bloc.close();
+  return state is Unauthenticated ? state.message : null;
 }
 
 /// `/users/me` 에 [status] 와 [body] 로 답한다.
@@ -90,6 +119,54 @@ Future<String?> _signInMessageOf(Object error) async {
 void main() {
   // 이전 테스트가 채운 id 가 다음 테스트로 새지 않게 한다.
   setUp(() => ProfileStore.instance.currentUserId = null);
+
+  group('개발 계정 로그인', () {
+    test('입력한 id/password 로 로그인하고 내 프로필을 읽는다', () async {
+      final repository = _FakeAuthRepository(restores: false);
+      final bloc = AuthBloc(
+        repository: repository,
+        profile: _profileAnswering(200, {'id': 7, 'name': '개발 계정 1'}),
+      );
+      final states = <AuthState>[];
+      final subscription = bloc.stream.listen(states.add);
+
+      bloc.add(const AuthEvent.devSignInRequested(id: 'dev-1', password: 'pw'));
+      await pumpEventQueue();
+
+      expect(repository.devSignIns, [('dev-1', 'pw')]);
+      expect(states, [
+        const AuthState.inProgress(),
+        const AuthState.authenticated(),
+      ]);
+      expect(ProfileStore.instance.currentUserId, 7);
+      await subscription.cancel();
+      await bloc.close();
+    });
+
+    test('자격증명 거절(403)과 id/password 거절(401)을 다른 문구로 보여 준다', () async {
+      expect(
+        await _devSignInMessageOf(_devSignInRejected(403)),
+        '(403) 개발 자격증명이 없거나 틀렸습니다.',
+      );
+      expect(
+        await _devSignInMessageOf(_devSignInRejected(401)),
+        '(401) 아이디 또는 비밀번호가 틀렸습니다.',
+      );
+    });
+
+    test('그 밖의 실패는 DataGSM 로그인과 같은 문구를 따른다', () async {
+      expect(
+        await _devSignInMessageOf(_devSignInRejected(503)),
+        '(503) 서비스를 잠시 사용할 수 없습니다.',
+      );
+      expect(
+        await _devSignInMessageOf(
+          const AuthFailure(AuthFailureKind.invalidTokenResponse),
+        ),
+        '토큰 응답 형식이 올바르지 않습니다.',
+      );
+    });
+  });
 
   group('로그인 직후 내 프로필', () {
     test('읽으면 내 id 를 채운다', () async {
