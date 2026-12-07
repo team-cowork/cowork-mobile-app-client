@@ -214,8 +214,11 @@ class ChatSocket {
   ///
   /// 서버는 연결 복구(connectionStateRecovery)를 켜 두어 방으로 보내는 이벤트마다
   /// 복구용 offset 을 마지막 인자로 붙인다. 인자가 둘 이상이면 라이브러리가 `data` 를
-  /// 인자 List 로 넘기므로 첫 인자를 payload 로 쓴다. 앱은 끊김이 길면 다시 읽어서
-  /// offset 은 쓰지 않는다.
+  /// 인자 List 로 넘기므로 첫 인자를 payload 로 쓴다.
+  ///
+  /// offset 은 라이브러리가 기억했다가 다시 연결할 때 서버에 보내므로 여기서는 쓰지 않는다.
+  /// 복구되면(`recovered`) 서버가 놓친 이벤트를 같은 모양으로 다시 보내 이 경로로 받고,
+  /// 복구되지 않으면 [reconnected] 로 다시 읽는다.
   static Map<String, dynamic>? _payloadOf(dynamic data) {
     final payload = data is List && data.isNotEmpty ? data.first : data;
     return payload is Map ? Map<String, dynamic>.from(payload) : null;
