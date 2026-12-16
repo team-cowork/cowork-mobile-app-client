@@ -196,19 +196,32 @@ class ChatSocket {
       ..on('error', (e) => Logger.e('소켓 오류', tag: 'Socket', error: e));
     for (final name in listenedEvents) {
       socket.on(name, (data) {
+        final payload = _payloadOf(data);
         // 메시지 내용이 로그에 그대로 남지 않게 이벤트 이름과 채널만 적는다.
-        final channel = data is Map ? data['channelId'] : null;
+        final channel = payload?['channelId'];
         Logger.d(
           '소켓 이벤트 $name${channel == null ? '' : ' (채널 $channel)'}',
           tag: 'Socket',
         );
-        if (data is Map) {
-          _events.add((name: name, data: Map<String, dynamic>.from(data)));
-        }
+        if (payload != null) _events.add((name: name, data: payload));
       });
     }
 
     _socket = socket..connect();
+  }
+
+  /// 서버 이벤트의 payload 를 꺼낸다. Map 이 아니면 null.
+  ///
+  /// 서버는 연결 복구(connectionStateRecovery)를 켜 두어 방으로 보내는 이벤트마다
+  /// 복구용 offset 을 마지막 인자로 붙인다. 인자가 둘 이상이면 라이브러리가 `data` 를
+  /// 인자 List 로 넘기므로 첫 인자를 payload 로 쓴다.
+  ///
+  /// offset 은 라이브러리가 기억했다가 다시 연결할 때 서버에 보내므로 여기서는 쓰지 않는다.
+  /// 복구되면(`recovered`) 서버가 놓친 이벤트를 같은 모양으로 다시 보내 이 경로로 받고,
+  /// 복구되지 않으면 [reconnected] 로 다시 읽는다.
+  static Map<String, dynamic>? _payloadOf(dynamic data) {
+    final payload = data is List && data.isNotEmpty ? data.first : data;
+    return payload is Map ? Map<String, dynamic>.from(payload) : null;
   }
 
   /// 연결하지 못했다. 서버가 인증 실패로 거절했으면 토큰을 갱신해 한 번만 다시 붙는다.
