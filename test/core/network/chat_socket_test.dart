@@ -149,6 +149,49 @@ void main() {
       expect(created, hasLength(2));
       expect(reconnects, isEmpty);
     });
+
+    group('서버 이벤트', () {
+      late List<SocketEvent> received;
+      late _FakeSocket connection;
+
+      setUp(() {
+        received = [];
+        socket.events.listen(received.add);
+        socket.joinTeam(1);
+        connection = connectLast();
+      });
+
+      test('payload 하나로 오면 그대로 넘긴다', () async {
+        connection.fire('channel:updated', {'teamId': 1, 'channelId': 9});
+        await pumpEventQueue();
+
+        // 레코드의 == 는 Map 을 같은 객체인지로 비교해서 이름과 내용을 나눠 본다.
+        expect(received.map((e) => e.name), ['channel:updated']);
+        expect(received.single.data, {'teamId': 1, 'channelId': 9});
+      });
+
+      test('연결 복구 offset 이 붙어 인자 목록으로 오면 첫 인자를 넘긴다', () async {
+        // 실서버가 방 브로드캐스트에 붙여 보내는 모양이다.
+        connection.fire('message', [
+          {'_id': 'm1', 'channelId': 9},
+          'Q8viAfJ',
+        ]);
+        await pumpEventQueue();
+
+        expect(received.map((e) => e.name), ['message']);
+        expect(received.single.data, {'_id': 'm1', 'channelId': 9});
+      });
+
+      test('payload 가 Map 이 아니면 넘기지 않는다', () async {
+        connection
+          ..fire('message', 'text')
+          ..fire('message', ['text', 'Q8viAfJ'])
+          ..fire('message', const []);
+        await pumpEventQueue();
+
+        expect(received, isEmpty);
+      });
+    });
   });
 }
 
@@ -184,6 +227,13 @@ class _FakeSocket extends Fake implements io.Socket {
 
   @override
   void dispose() => disposed = true;
+
+  /// 서버가 [event] 를 [data] 로 보낸 것처럼 등록된 핸들러를 부른다.
+  void fire(String event, dynamic data) {
+    for (final handler in [...?_handlers[event]]) {
+      handler(data);
+    }
+  }
 
   void fireConnect({required bool recovered}) {
     connected = true;

@@ -7,6 +7,7 @@ import 'package:flutter_web_auth_2/flutter_web_auth_2.dart';
 
 import '../../../core/network/dio_client.dart';
 import '../../../core/utils/logger.dart';
+import 'dev_sign_in_config.dart';
 import 'dgsm_oauth_config.dart';
 
 /// 서버 요청([DioException]) 밖에서 로그인이 실패한 종류.
@@ -70,13 +71,18 @@ class AuthRepository {
     Dio? dio,
     FlutterSecureStorage? storage,
     BrowserAuthenticate? authenticate,
+    String devCredential = DevSignInConfig.credential,
   }) : _dio = dio ?? createDio(ApiService.authorization),
        _storage = storage ?? const FlutterSecureStorage(),
-       _authenticate = authenticate ?? FlutterWebAuth2.authenticate;
+       _authenticate = authenticate ?? FlutterWebAuth2.authenticate,
+       _devCredential = devCredential;
 
   final Dio _dio;
   final FlutterSecureStorage _storage;
   final BrowserAuthenticate _authenticate;
+
+  /// 개발 계정 로그인에 붙일 게이트웨이 자격증명. debug 빌드가 아니면 비어 있다.
+  final String _devCredential;
 
   static const _refreshTokenKey = 'cowork.refresh_token';
 
@@ -174,6 +180,26 @@ class AuthRepository {
     );
   }
 
+  /// 서버의 개발 계정(`DEV_SIGNIN_ACCOUNTS`)으로 로그인한다.
+  ///
+  /// [id] 는 슬롯 이름(`dev-1`~`dev-4`)이 아니라 각 슬롯에 설정된 `id` 값이다.
+  /// 서버는 id·password 를 슬롯마다 설정된 값과 비교한다.
+  ///
+  /// 다른 계정이 보낸 메시지가 필요한 동작을 에뮬레이터 혼자 확인하려고 쓴다. 응답은
+  /// `/auth/callback` 과 같은 토큰 쌍이라 이후 갱신·소켓 인증은 DataGSM 로그인과 같다.
+  ///
+  /// 실패는 [DioException] 그대로 던진다. 게이트웨이가 자격증명을 거절하면 403,
+  /// id/password 가 틀리면 401 이다.
+  Future<void> devSignIn({required String id, required String password}) async {
+    _generation++;
+    await _saveTokens(
+      await _post('/auth/dev-signin', {
+        'id': id,
+        'password': password,
+      }, devCredential: _devCredential),
+    );
+  }
+
   /// DataGSM 이 인가 코드 대신 오류를 돌려줬다고 서버에 알려 로그인 시도를 닫는다.
   ///
   /// 서버는 이 요청도 실패로 응답한다. 사용자에겐 서버 응답보다 DataGSM 사유가 더
@@ -263,6 +289,7 @@ class AuthRepository {
     Map<String, String> body, {
     String? bearer,
     String? cookie,
+    String? devCredential,
   }) async {
     final response = await _dio.post<String>(
       path,
@@ -271,6 +298,7 @@ class AuthRepository {
         headers: {
           if (bearer != null) 'Authorization': 'Bearer $bearer',
           if (cookie != null) 'Cookie': cookie,
+          if (devCredential != null) 'X-Dev-Credential': devCredential,
         },
       ),
     );
