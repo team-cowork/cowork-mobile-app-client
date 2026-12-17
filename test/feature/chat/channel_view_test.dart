@@ -4,11 +4,13 @@ import 'package:cowork_app/core/network/chat_socket.dart';
 import 'package:cowork_app/feature/channel/data/repositories/channel_repository.dart';
 import 'package:cowork_app/feature/chat/data/repositories/message_repository.dart';
 import 'package:cowork_app/feature/chat/presentation/views/channel_view.dart';
+import 'package:cowork_app/feature/chat/presentation/views/pinned_messages_view.dart';
 import 'package:cowork_app/feature/profile/data/repositories/profile_repository.dart';
 import 'package:cowork_app/shared/utils/external_url.dart';
 import 'package:cowork_app/shared/utils/file_picking.dart';
 import 'package:cowork_design_system/design_system.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
@@ -68,6 +70,20 @@ void main() {
                 builder: (_, state) => Text(
                   '스레드 ${state.pathParameters['channelId']} '
                   '${state.uri.queryParameters['parentMessageId']}',
+                ),
+              ),
+              GoRoute(
+                path: '/chat/channel/:channelId/pins',
+                builder: (_, state) => PinnedMessagesView(
+                  channelId: int.parse(state.pathParameters['channelId']!),
+                ),
+              ),
+              // 고정 목록에서 고른 메시지로 다시 연 채널. 무엇으로 열었는지만 보인다.
+              GoRoute(
+                path: '/chat/channel/:channelId',
+                builder: (_, state) => Text(
+                  '채널 ${state.pathParameters['channelId']} '
+                  '${state.uri.queryParameters}',
                 ),
               ),
             ],
@@ -137,7 +153,7 @@ void main() {
     expect(messageText('내 메시지'), findsOneWidget);
   });
 
-  testWidgets('남의 메시지는 길게 눌러도 메뉴가 뜨지 않는다', (tester) async {
+  testWidgets('남의 메시지를 길게 누르면 반응·복사·고정만 있고 수정·삭제는 없다', (tester) async {
     await pumpChannel(
       tester,
       FakeMessageGateway(messages: [myMessage, otherMessage]),
@@ -146,7 +162,181 @@ void main() {
     await tester.longPress(messageText('남의 메시지'));
     await tester.pumpAndSettle();
 
+    expect(find.bySemanticsLabel('👍 반응'), findsOneWidget);
+    expect(find.text('메시지 복사'), findsOneWidget);
+    expect(find.text('메시지 고정'), findsOneWidget);
     expect(find.text('메시지 수정'), findsNothing);
+    expect(find.text('메시지 삭제'), findsNothing);
+  });
+
+  group('반응', () {
+    testWidgets('메뉴에서 이모지를 고르면 달고 메시지 아래에 보인다', (tester) async {
+      final gateway = FakeMessageGateway(messages: [otherMessage]);
+      await pumpChannel(tester, gateway);
+
+      await tester.longPress(messageText('남의 메시지'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.bySemanticsLabel('🎉 반응'));
+      await tester.pumpAndSettle();
+
+      expect(
+        gateway.bodies['POST /chat/chat/channels/10/messages/m1/reactions'],
+        {'emoji': '🎉'},
+      );
+      expect(find.bySemanticsLabel('🎉 반응 1개'), findsOneWidget);
+    });
+
+    testWidgets('내가 단 반응 칩을 누르면 뗀다', (tester) async {
+      final gateway = FakeMessageGateway(
+        messages: [
+          messageJson(
+            'm1',
+            2,
+            '남의 메시지',
+            reactions: [reactionJson('👍', 2, mine: true)],
+          ),
+        ],
+      );
+      await pumpChannel(tester, gateway);
+
+      await tester.tap(find.bySemanticsLabel('👍 반응 2개'));
+      await tester.pumpAndSettle();
+
+      expect(
+        gateway.calls,
+        contains(
+          'DELETE /chat/chat/channels/10/messages/m1/reactions/'
+          '${Uri.encodeComponent('👍')}',
+        ),
+      );
+      expect(find.bySemanticsLabel('👍 반응 1개'), findsOneWidget);
+    });
+  });
+
+  testWidgets('메시지 복사를 고르면 본문을 클립보드에 넣고 알린다', (tester) async {
+    String? copied;
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform,
+      (call) async {
+        if (call.method == 'Clipboard.setData') {
+          copied = (call.arguments as Map)['text'] as String?;
+        }
+        return null;
+      },
+    );
+    addTearDown(
+      () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        null,
+      ),
+    );
+    await pumpChannel(tester, FakeMessageGateway(messages: [otherMessage]));
+
+    await tester.longPress(messageText('남의 메시지'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('메시지 복사'));
+    await tester.pumpAndSettle();
+
+    expect(copied, '남의 메시지');
+    expect(find.text('메시지를 복사했어요.'), findsOneWidget);
+  });
+
+  testWidgets('파일만 있는 메시지는 복사할 게 없어 복사 메뉴가 없다', (tester) async {
+    await pumpChannel(
+      tester,
+      FakeMessageGateway(
+        messages: [
+          {
+            ...messageJson('m1', 2, '', type: 'FILE'),
+            'attachments': [
+              {'name': 'a.pdf', 'size': 10, 'mimeType': 'application/pdf'},
+            ],
+          },
+        ],
+      ),
+    );
+
+    await tester.longPress(find.text('a.pdf'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('메시지 고정'), findsOneWidget);
+    expect(find.text('메시지 복사'), findsNothing);
+  });
+
+  group('고정', () {
+    testWidgets('메시지를 고정하면 고정됨 표시가 붙고, 다시 열면 고정 해제가 보인다', (tester) async {
+      final gateway = FakeMessageGateway(messages: [otherMessage]);
+      await pumpChannel(tester, gateway);
+
+      await tester.longPress(messageText('남의 메시지'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('메시지 고정'));
+      await tester.pumpAndSettle();
+
+      expect(gateway.calls, contains('POST /chat/chat/channels/10/pins/m1'));
+      expect(find.text('고정됨'), findsOneWidget);
+
+      await tester.longPress(messageText('남의 메시지'));
+      await tester.pumpAndSettle();
+      expect(find.text('고정 해제'), findsOneWidget);
+    });
+
+    testWidgets('머리의 고정 버튼으로 목록을 열고, 고른 메시지로 채널을 다시 연다', (tester) async {
+      final gateway = FakeMessageGateway(messages: [otherMessage])
+        ..pins = [messageJson('m1', 2, '남의 메시지', isPinned: true)];
+      await pumpChannel(tester, gateway);
+
+      await tester.tap(find.bySemanticsLabel('고정된 메시지'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('고정된 메시지'), findsOneWidget);
+      expect(find.textContaining('도윤'), findsOneWidget);
+
+      await tester.tap(messageText('남의 메시지'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('채널 10 {messageId: m1}'), findsOneWidget);
+    });
+
+    testWidgets('고정 목록을 못 읽으면 다시 시도할 수 있다', (tester) async {
+      final gateway = FakeMessageGateway(messages: [otherMessage])
+        ..pins = [messageJson('m1', 2, '남의 메시지', isPinned: true)]
+        ..failingOnce.add('GET /chat/chat/channels/10/pins');
+      await pumpChannel(tester, gateway);
+
+      await tester.tap(find.bySemanticsLabel('고정된 메시지'));
+      await tester.pumpAndSettle();
+      expect(find.text('고정된 메시지를 불러오지 못했어요'), findsOneWidget);
+
+      await tester.tap(find.text('다시 시도'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('도윤'), findsOneWidget);
+    });
+
+    testWidgets('고정된 메시지가 없으면 안내를 보인다', (tester) async {
+      await pumpChannel(tester, FakeMessageGateway(messages: [otherMessage]));
+
+      await tester.tap(find.bySemanticsLabel('고정된 메시지'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('고정된 메시지가 없어요'), findsOneWidget);
+    });
+
+    testWidgets('DM 대화를 고정 목록에서 다시 열어도 DM 으로 연다', (tester) async {
+      final gateway = FakeMessageGateway(messages: [otherMessage])
+        ..pins = [messageJson('m1', 2, '남의 메시지', isPinned: true)];
+      await pumpChannel(tester, gateway, dmName: '도윤', isDirect: true);
+
+      await tester.tap(find.bySemanticsLabel('고정된 메시지'));
+      await tester.pumpAndSettle();
+      await tester.tap(messageText('남의 메시지'));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text('채널 10 {messageId: m1, dm: , dmName: 도윤}'),
+        findsOneWidget,
+      );
+    });
   });
 
   group('채널 종류', () {
