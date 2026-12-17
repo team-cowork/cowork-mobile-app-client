@@ -448,14 +448,38 @@ class FakeChatSocket implements ChatSocket {
   /// 지금 구독 중인 채널 방.
   final joinedChannels = <int>{};
 
-  @override
-  void joinChannel(int channelId) => joinedChannels.add(channelId);
+  /// 채널 방 구독과 입력 중 알림을 부른 순서. `join 10`, `typing:stop 10` 처럼 남긴다.
+  final channelCalls = <String>[];
 
   @override
-  void leaveChannel(int channelId) => joinedChannels.remove(channelId);
+  void joinChannel(int channelId) {
+    channelCalls.add('join $channelId');
+    joinedChannels.add(channelId);
+  }
+
+  @override
+  void leaveChannel(int channelId) {
+    channelCalls.add('leave $channelId');
+    joinedChannels.remove(channelId);
+  }
 
   @override
   Iterable<int> get joinedChannelIds => joinedChannels;
+
+  /// 보낸 입력 중 알림. `typing:start 10` 처럼 이벤트 이름과 채널 id 를 남긴다.
+  final typing = <String>[];
+
+  @override
+  void startTyping(int channelId) {
+    typing.add('typing:start $channelId');
+    channelCalls.add('typing:start $channelId');
+  }
+
+  @override
+  void stopTyping(int channelId) {
+    typing.add('typing:stop $channelId');
+    channelCalls.add('typing:stop $channelId');
+  }
 
   final _reconnected = StreamController<void>.broadcast();
 
