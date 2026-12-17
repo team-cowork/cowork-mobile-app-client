@@ -34,6 +34,15 @@ _MessageResponse _$MessageResponseFromJson(
     createdAt: $checkedConvert('createdAt', (v) => DateTime.parse(v as String)),
     parentMessageId: $checkedConvert('parentMessageId', (v) => v as String?),
     clientMessageId: $checkedConvert('clientMessageId', (v) => v as String?),
+    isPinned: $checkedConvert('isPinned', (v) => v as bool? ?? false),
+    reactions: $checkedConvert(
+      'reactions',
+      (v) =>
+          (v as List<dynamic>?)
+              ?.map((e) => ReactionResponse.fromJson(e as Map<String, dynamic>))
+              .toList() ??
+          const [],
+    ),
   );
   return val;
 }, fieldKeyMap: const {'id': '_id'});
@@ -50,4 +59,6 @@ Map<String, dynamic> _$MessageResponseToJson(_MessageResponse instance) =>
       'createdAt': instance.createdAt.toIso8601String(),
       'parentMessageId': instance.parentMessageId,
       'clientMessageId': instance.clientMessageId,
+      'isPinned': instance.isPinned,
+      'reactions': instance.reactions,
     };

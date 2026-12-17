@@ -2,6 +2,7 @@ import '../../../../shared/domain/profile_entity.dart';
 import '../../../../shared/utils/chat_author.dart';
 import '../../domain/chat_attachment.dart';
 import '../../domain/chat_message.dart';
+import '../../domain/chat_reaction.dart';
 import '../../domain/chat_upload.dart';
 import 'responses/message_response.dart';
 
@@ -21,6 +22,21 @@ ProfileEntity messageAuthorOf(
     authors[personId] ?? unknownChatAuthor(personId),
   _ => unknownChatAuthor(0),
 };
+
+/// 소켓 `message` payload 처럼 반응이 `userIds` 로 온 [message] 에 내 반응 여부를 채운다.
+/// `userIds` 가 없는 반응(목록 조회 응답)은 서버가 준 `myReaction` 을 그대로 둔다.
+MessageResponse withMyReactions(MessageResponse message, int myId) =>
+    message.reactions.every((reaction) => reaction.userIds == null)
+    ? message
+    : message.copyWith(
+        reactions: [
+          for (final reaction in message.reactions)
+            if (reaction.userIds case final userIds?)
+              reaction.copyWith(myReaction: userIds.contains(myId))
+            else
+              reaction,
+        ],
+      );
 
 /// 서버 메시지를 화면 메시지로. 시각은 기기 시간대로 [now] 기준 상대 표기한다.
 ///
@@ -48,6 +64,16 @@ ChatMessage chatMessageOf(
   ],
   editable: editable,
   upload: upload,
+  reactions: [
+    for (final reaction in message.reactions)
+      if (reaction.count > 0)
+        ChatReaction(
+          emoji: reaction.emoji,
+          count: reaction.count,
+          mine: reaction.myReaction,
+        ),
+  ],
+  pinned: message.isPinned,
 );
 
 /// `오늘 14:20` / `어제 09:05` / `3월 2일 18:00` / `2025년 3월 2일 18:00`.
