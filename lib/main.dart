@@ -1,4 +1,5 @@
 import 'package:cowork_app/app/app_router.dart';
+import 'package:cowork_app/app/push_message_listener.dart';
 import 'package:cowork_app/core/network/chat_socket.dart';
 import 'package:cowork_app/core/network/dev_http_overrides.dart';
 import 'package:cowork_app/core/utils/logger.dart';
@@ -13,7 +14,9 @@ import 'package:cowork_app/feature/notes/data/repositories/note_attachment_repos
 import 'package:cowork_app/feature/notes/data/repositories/notes_repository.dart';
 import 'package:cowork_app/feature/notes/data/repositories/note_template_repository.dart';
 import 'package:cowork_app/feature/notifications/data/notification_stream.dart';
+import 'package:cowork_app/feature/notifications/data/push_messages.dart';
 import 'package:cowork_app/feature/notifications/data/repositories/notification_repository.dart';
+import 'package:cowork_app/feature/notifications/data/repositories/push_message_repository.dart';
 import 'package:cowork_app/feature/profile/data/repositories/github_repository.dart';
 import 'package:cowork_app/feature/issues/data/repositories/issue_repository.dart';
 import 'package:cowork_app/feature/profile/data/repositories/profile_repository.dart';
@@ -130,6 +133,14 @@ class CoworkApp extends StatelessWidget {
           ),
           dispose: (repository) => repository.dispose(),
         ),
+        // 받은 푸시는 로그인한 동안 지금 계정 것만 골라 보여 주고, 누르면 이동한다.
+        RepositoryProvider(
+          create: (context) => PushMessageRepository(
+            const FirebasePushMessages(),
+            myAccountId: context.read<ProfileRepository>().fetchMyId,
+          ),
+          dispose: (repository) => repository.dispose(),
+        ),
       ],
       child: BlocProvider(
         create: (context) => AuthBloc(
@@ -143,10 +154,13 @@ class CoworkApp extends StatelessWidget {
                   (previous is Authenticated) != (current is Authenticated),
               listener: (context, state) {
                 final notifications = context.read<NotificationRepository>();
+                final pushMessages = context.read<PushMessageRepository>();
                 if (state is Authenticated) {
                   notifications.start();
+                  pushMessages.start();
                 } else {
                   notifications.stop();
+                  pushMessages.stop();
                 }
               },
             ),
@@ -162,6 +176,8 @@ class CoworkApp extends StatelessWidget {
             supportedLocales: const [Locale('ko')],
             localizationsDelegates: GlobalMaterialLocalizations.delegates,
             routerConfig: appRouter,
+            builder: (context, child) =>
+                PushMessageListener(router: appRouter, child: child!),
           ),
         ),
       ),
