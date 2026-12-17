@@ -356,6 +356,9 @@ class ThreadBloc extends Bloc<ThreadEvent, ThreadState> {
       case ChannelAccessLost():
         // 채널 화면이 사유를 알리고 위에 열린 스레드까지 걷는다.
         return false;
+      case ReactionChanged() || PinChanged():
+        // 스레드 화면은 반응·고정을 보여 주지 않는다.
+        return false;
     }
   }
 

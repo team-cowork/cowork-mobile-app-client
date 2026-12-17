@@ -24,6 +24,7 @@ import '../../../data/model/requests/message_attachment_request.dart';
 import '../../../data/model/requests/send_message_request.dart';
 import '../../../data/model/responses/attachment_response.dart';
 import '../../../data/model/responses/message_response.dart';
+import '../../../data/model/responses/reaction_response.dart';
 import '../../../data/repositories/chat_file_repository.dart';
 import '../../../data/repositories/message_repository.dart';
 import '../../../domain/chat_message.dart';
@@ -78,6 +79,8 @@ class ChannelMessageBloc
     on<ChannelMessageDiscarded>(_onDiscard);
     on<ChannelMessageEdited>(_onEdit);
     on<ChannelMessageDeleted>(_onDelete);
+    on<ChannelMessageReactionToggled>(_onReactionToggled);
+    on<ChannelMessagePinToggled>(_onPinToggled);
     on<_ChannelMessageSocketEventReceived>(_onSocketEvent);
     on<_ChannelMessageAuthorsResolved>(_onAuthorsResolved);
     on<_ChannelMessageConfirmTimedOut>(_onConfirmTimedOut);
@@ -195,6 +198,16 @@ class ChannelMessageBloc
   /// 보내는 중이거나 보내지 못한 파일 메시지(`clientMessageId`)별 전송 상태. 저장된
   /// 메시지가 오거나 지우면 뺀다.
   final _outgoing = <String, _OutgoingFiles>{};
+
+  /// 요청 중인 반응(`메시지 id/이모지`). 같은 반응을 연달아 누르면 앞 요청이 끝날
+  /// 때까지 무시한다. 달기·떼기 요청이 겹치면 서버에 닿는 순서가 바뀔 수 있다.
+  ///
+  /// 값은 요청 중에 같은 반응의 소켓 이벤트가 왔는지다. 실패했을 때 얼마나 되돌릴지
+  /// 정하는 데 쓴다.
+  final _reacting = <String, _ReactionSync>{};
+
+  /// 고정·해제 요청 중인 메시지 id. 겹쳐 보내면 뒤 요청이 400 으로 실패한다.
+  final _pinning = <String>{};
 
   Future<void> _onLoad(
     ChannelMessageRequested event,
@@ -656,6 +669,152 @@ class ChannelMessageBloc
     if (_apply(MessageDeleted(event.messageId))) _emit(emit);
   }
 
+  /// 반응을 켜고 끈다. 누른 결과를 먼저 보여 주고, 실패하면 되돌린다.
+  ///
+  /// 실제 반응 수는 소켓 `message:reaction:*` 의 전체 수로 다시 맞춰진다. 그래서
+  /// 되돌릴 때는 요청 중에 온 소켓 이벤트([_ReactionSync])에 따라 나눈다.
+  /// - 아무것도 안 왔으면 먼저 바꾼 수와 내 표시를 되돌린다.
+  /// - 다른 사람 이벤트가 왔으면 수는 서버 값이라 두고 내 표시만 되돌린다.
+  /// - 내 이벤트가 왔으면 서버에는 반영된 것이라 아무것도 되돌리지 않는다.
+  Future<void> _onReactionToggled(
+    ChannelMessageReactionToggled event,
+    Emitter<ChannelMessageState> emit,
+  ) async {
+    final message = _messages
+        .where((other) => other.id == event.messageId)
+        .firstOrNull;
+    if (message == null || !_isSaved(message)) return;
+    final key = _reactionKey(event.messageId, event.emoji);
+    if (_reacting.containsKey(key)) return;
+    _reacting[key] = _ReactionSync.none;
+
+    final wasMine = message.reactions.any(
+      (reaction) => reaction.emoji == event.emoji && reaction.myReaction,
+    );
+    _changeReaction(
+      event.messageId,
+      event.emoji,
+      delta: wasMine ? -1 : 1,
+      mine: !wasMine,
+    );
+    _emit(emit);
+    try {
+      if (wasMine) {
+        await _messageRepository.removeReaction(
+          channelId,
+          event.messageId,
+          event.emoji,
+        );
+      } else {
+        await _messageRepository.addReaction(
+          channelId,
+          event.messageId,
+          event.emoji,
+        );
+      }
+    } catch (e, s) {
+      Logger.e('반응 변경 실패', tag: 'Chat', error: e, stackTrace: s);
+      switch (_reacting[key]) {
+        case _ReactionSync.mine:
+          break;
+        case _ReactionSync.count:
+          _changeReaction(event.messageId, event.emoji, mine: wasMine);
+        case _ReactionSync.none || null:
+          _changeReaction(
+            event.messageId,
+            event.emoji,
+            delta: wasMine ? 1 : -1,
+            mine: wasMine,
+          );
+      }
+      _emit(
+        emit,
+        error: _reasonOf(wasMine ? '반응을 떼지 못했어요.' : '반응을 달지 못했어요.', e),
+      );
+    } finally {
+      _reacting.remove(key);
+    }
+  }
+
+  /// 메시지를 고정하거나 푼다. 서버가 받아들인 뒤에 바꿔 보인다.
+  ///
+  /// 누가 고정할 수 있는지는 채널 역할(`message_pin`)로 서버가 정하고, 앱은 그 권한을
+  /// 알 수 없어 메뉴는 늘 보여 준다. 권한이 없으면 서버의 403 사유를 알린다.
+  Future<void> _onPinToggled(
+    ChannelMessagePinToggled event,
+    Emitter<ChannelMessageState> emit,
+  ) async {
+    final message = _messages
+        .where((other) => other.id == event.messageId)
+        .firstOrNull;
+    if (message == null || !_isSaved(message)) return;
+    if (!_pinning.add(event.messageId)) return;
+    final pin = !message.isPinned;
+    try {
+      if (pin) {
+        await _messageRepository.pinMessage(channelId, event.messageId);
+      } else {
+        await _messageRepository.unpinMessage(channelId, event.messageId);
+      }
+    } catch (e, s) {
+      Logger.e('메시지 고정 변경 실패', tag: 'Chat', error: e, stackTrace: s);
+      // 400 은 이미 바라던 상태라는 뜻이다(다른 사람이 먼저 고정·해제했는데 소켓을
+      // 놓쳤다). 화면을 그 상태로 맞추고 사유는 그대로 알린다.
+      if (e is DioException && e.response?.statusCode == 400) {
+        _apply(
+          PinChanged(
+            messageId: event.messageId,
+            channelId: channelId,
+            pinned: pin,
+          ),
+        );
+      }
+      _emit(
+        emit,
+        error: _reasonOf(pin ? '메시지를 고정하지 못했어요.' : '고정을 풀지 못했어요.', e),
+      );
+      return;
+    } finally {
+      _pinning.remove(event.messageId);
+    }
+    final changed = _apply(
+      PinChanged(messageId: event.messageId, channelId: channelId, pinned: pin),
+    );
+    if (changed) _emit(emit);
+  }
+
+  /// [messageId] 메시지의 [emoji] 반응 수를 [count] 로 바꾸거나 [delta] 만큼 더한다.
+  /// [mine] 이 null 이면 내 반응 여부는 그대로 둔다. 수가 0 이하가 되면 그 이모지를
+  /// 뺀다. 메시지가 없으면 false.
+  bool _changeReaction(
+    String messageId,
+    String emoji, {
+    int? count,
+    int delta = 0,
+    bool? mine,
+  }) {
+    final index = _messages.indexWhere((other) => other.id == messageId);
+    if (index == -1) return false;
+    final message = _messages[index];
+    final reactions = [...message.reactions];
+    final at = reactions.indexWhere((reaction) => reaction.emoji == emoji);
+    final current = at == -1 ? null : reactions[at];
+    final next = ReactionResponse(
+      emoji: emoji,
+      count: count ?? (current?.count ?? 0) + delta,
+      myReaction: mine ?? current?.myReaction ?? false,
+    );
+    if (next.count <= 0) {
+      if (at != -1) reactions.removeAt(at);
+    } else if (at == -1) {
+      reactions.add(next);
+    } else {
+      reactions[at] = next;
+    }
+    _messages[index] = message.copyWith(reactions: reactions);
+    return true;
+  }
+
   void _onSocketEvent(
     _ChannelMessageSocketEventReceived event,
     Emitter<ChannelMessageState> emit,
@@ -751,10 +910,16 @@ class ChannelMessageBloc
   /// 소켓 이벤트를 [_messages] 에 반영한다. 바뀐 게 있으면 true.
   bool _apply(MessageSocketEvent event) {
     switch (event) {
-      case MessageReceived(:final message):
-        if (message.channelId != channelId || message.parentMessageId != null) {
+      case MessageReceived(message: final received):
+        if (received.channelId != channelId ||
+            received.parentMessageId != null) {
           return false;
         }
+        // 소켓 payload 의 반응은 `userIds` 꼴이라 내 반응 여부를 여기서 채운다.
+        final myId = _myId;
+        final message = myId == null
+            ? received
+            : withMyReactions(received, myId);
         final index = _messages.indexWhere(
           (other) =>
               other.id == message.id ||
@@ -800,6 +965,37 @@ class ChannelMessageBloc
         final before = _messages.length;
         _messages.removeWhere((other) => other.id == messageId);
         return _messages.length != before;
+      case ReactionChanged(:final channelId) when channelId != this.channelId:
+        return false;
+      case ReactionChanged(
+        :final messageId,
+        :final emoji,
+        :final userId,
+        :final count,
+        :final added,
+      ):
+        final key = _reactionKey(messageId, emoji);
+        // 요청 중이면 실패했을 때 되돌릴 범위를 줄인다. 내 이벤트가 한 번이라도 왔으면
+        // 그 뒤 다른 사람 이벤트가 와도 그대로 둔다.
+        if (_reacting[key] case final sync? when sync != _ReactionSync.mine) {
+          _reacting[key] = userId == _myId
+              ? _ReactionSync.mine
+              : _ReactionSync.count;
+        }
+        return _changeReaction(
+          messageId,
+          emoji,
+          count: count,
+          // 다른 사람 반응이면 내 반응 여부는 그대로다.
+          mine: userId == _myId ? added : null,
+        );
+      case PinChanged(:final channelId) when channelId != this.channelId:
+        return false;
+      case PinChanged(:final messageId, :final pinned):
+        final index = _messages.indexWhere((other) => other.id == messageId);
+        if (index == -1 || _messages[index].isPinned == pinned) return false;
+        _messages[index] = _messages[index].copyWith(isPinned: pinned);
+        return true;
       case ChannelAccessLost(:final channelId, :final teamId, :final reason):
         final mine =
             channelId == this.channelId ||
@@ -1045,6 +1241,21 @@ class ChannelMessageBloc
 
   static String _reasonOf(String fallback, Object error) =>
       failureMessageOf(error) ?? fallback;
+
+  static String _reactionKey(String messageId, String emoji) =>
+      '$messageId/$emoji';
+}
+
+/// 반응 요청 중에 같은 메시지·이모지의 소켓 이벤트가 왔는지.
+enum _ReactionSync {
+  /// 아직 안 왔다.
+  none,
+
+  /// 다른 사람 이벤트가 와서 수가 서버 값으로 맞춰졌다.
+  count,
+
+  /// 내 이벤트가 와서 내 요청이 서버에 반영됐다.
+  mine,
 }
 
 /// 보내는 중이거나 보내지 못한 파일 메시지 하나의 전송 상태.

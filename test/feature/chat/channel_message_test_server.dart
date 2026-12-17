@@ -20,6 +20,9 @@ class FakeMessageGateway implements HttpClientAdapter {
   /// 채널 10 의 메시지. 서버처럼 최신순이다.
   final List<Map<String, dynamic>> messages;
 
+  /// `GET /channels/10/pins` 로 읽는 고정된 메시지. 서버처럼 최신순이다.
+  List<Map<String, dynamic>> pins = [];
+
   /// `parentMessageId` 로 읽는 스레드 답글. 서버처럼 최신순이다.
   final List<Map<String, dynamic>> replies;
 
@@ -80,6 +83,9 @@ class FakeMessageGateway implements HttpClientAdapter {
   /// 이 요청은 한 번만 500 을 돌려준다.
   final failingOnce = <String>{};
 
+  /// 요청별로 걸어 두면 그 상태 코드와 서버 사유(`message`)로 거절한다.
+  final rejections = <String, (int, String)>{};
+
   /// 걸어 두면 알림 설정 `PUT` 응답을 이 Future 가 끝날 때까지 붙잡는다.
   Future<void>? notificationGate;
 
@@ -97,6 +103,9 @@ class FakeMessageGateway implements HttpClientAdapter {
 
   /// 이 커서 파라미터는 모르는 척 무시한다. 아직 배포되지 않은 서버를 흉내 낸다.
   Set<String> ignoredCursors = {};
+
+  /// 요청(`POST /chat/...`)별로 걸어 두면 그 응답을 Future 가 끝날 때까지 붙잡는다.
+  final callGates = <String, Future<void>>{};
 
   /// 커서 이름(`before`, `after`)별로 걸어 두면 그 커서로 온 목록 응답만 붙잡는다.
   final cursorGates = <String, Future<void>>{};
@@ -124,8 +133,12 @@ class FakeMessageGateway implements HttpClientAdapter {
     if (call.startsWith('PUT ') && call.endsWith('/notification')) {
       await notificationGate;
     }
+    await callGates[call];
     if (call == failing || failingOnce.remove(call)) {
       return _json({'message': '서버 오류'}, 500);
+    }
+    if (rejections[call] case (final status, final message)) {
+      return _json({'message': message}, status);
     }
 
     return switch (call) {
@@ -152,6 +165,7 @@ class FakeMessageGateway implements HttpClientAdapter {
       ]),
       'GET /chat/chat/channels/10/messages' => await _list(uri.queryParameters),
       'POST /chat/chat/channels/10/messages' => _ok({'queued': true}),
+      'GET /chat/chat/channels/10/pins' => _ok(pins),
       'POST /chat/chat/channels/10/files/presigned-url' => _ok(
         _presign(bodies[call]!),
       ),
@@ -294,6 +308,8 @@ Map<String, dynamic> messageJson(
   String? parentMessageId,
   String type = 'TEXT',
   String createdAt = '2026-10-23T05:00:00.000Z',
+  bool isPinned = false,
+  List<Map<String, dynamic>> reactions = const [],
 }) => {
   '_id': id,
   'teamId': 1,
@@ -304,7 +320,16 @@ Map<String, dynamic> messageJson(
   'parentMessageId': parentMessageId,
   'clientMessageId': clientMessageId,
   'createdAt': createdAt,
+  'isPinned': isPinned,
+  'reactions': reactions,
 };
+
+/// 목록 조회 응답 꼴의 반응 하나.
+Map<String, dynamic> reactionJson(
+  String emoji,
+  int count, {
+  bool mine = false,
+}) => {'emoji': emoji, 'count': count, 'myReaction': mine};
 
 /// [gateway] 로 [service] 요청을 보내는 dio. 실제와 같은 서비스별 baseUrl 을 쓴다.
 Dio messageDio(FakeMessageGateway gateway, String service) => Dio(
