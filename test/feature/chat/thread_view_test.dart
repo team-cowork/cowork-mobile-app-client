@@ -288,6 +288,22 @@ void main() {
     expect(messageText('첫 답글'), findsOneWidget);
   });
 
+  testWidgets('일반 채널 스레드에는 답글 입력창이 있다', (tester) async {
+    await pumpThread(tester, gateway(), FakeChatSocket());
+
+    expect(find.byType(CoworkMessageComposer), findsOneWidget);
+  });
+
+  testWidgets('웹훅 채널 스레드는 답글만 보이고 입력창은 없다', (tester) async {
+    final server = gateway();
+    server.channel['viewType'] = 'WEBHOOK';
+    await pumpThread(tester, server, FakeChatSocket());
+
+    expect(messageText('첫 번째'), findsOneWidget);
+    expect(messageText('첫 답글'), findsOneWidget);
+    expect(find.byType(CoworkMessageComposer), findsNothing);
+  });
+
   testWidgets('답글을 보내면 입력창이 비고, 저장된 답글이 소켓으로 오면 목록에 붙는다', (tester) async {
     final server = gateway();
     final socket = FakeChatSocket();

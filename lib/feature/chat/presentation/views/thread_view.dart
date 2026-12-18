@@ -8,6 +8,7 @@ import '../../../../core/utils/async_state.dart';
 import '../../../../shared/utils/external_url.dart';
 import '../../../../shared/widgets/bloc_scaffold.dart';
 import '../../../channel/data/repositories/channel_repository.dart';
+import '../../../channel/domain/enums/channel_type.dart';
 import '../../../profile/data/repositories/profile_repository.dart';
 import '../../data/repositories/message_repository.dart';
 import '../../domain/chat_attachment.dart';
@@ -210,15 +211,17 @@ class _ThreadViewState extends State<ThreadView> {
                   ],
                 ),
               ),
-              const Padding(
-                padding: EdgeInsets.fromLTRB(
-                  AppSpacing.s12,
-                  AppSpacing.s8,
-                  AppSpacing.s12,
-                  AppSpacing.s24,
+              // 웹훅 채널은 채널 화면처럼 스레드에서도 읽기만 한다.
+              if (conversation.thread.channelType != ChannelType.webhook)
+                const Padding(
+                  padding: EdgeInsets.fromLTRB(
+                    AppSpacing.s12,
+                    AppSpacing.s8,
+                    AppSpacing.s12,
+                    AppSpacing.s24,
+                  ),
+                  child: _ReplyComposer(),
                 ),
-                child: _ReplyComposer(),
-              ),
             ],
           ),
         ),
