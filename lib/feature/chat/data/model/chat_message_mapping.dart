@@ -5,6 +5,7 @@ import '../../domain/chat_message.dart';
 import '../../domain/chat_reaction.dart';
 import '../../domain/chat_upload.dart';
 import 'responses/message_response.dart';
+import 'responses/reaction_response.dart';
 
 /// [message] 의 작성자. 웹훅·시스템 메시지는 정해진 작성자로, 사람이 보낸 메시지는
 /// 이름을 받아 둔 [authors] 에서 찾고 아직 모르면 [unknownChatAuthor] 로 보인다.
@@ -22,6 +23,34 @@ ProfileEntity messageAuthorOf(
     authors[personId] ?? unknownChatAuthor(personId),
   _ => unknownChatAuthor(0),
 };
+
+/// [message] 의 [emoji] 반응을 바꾼 것. [count] 가 있으면 그 수로 두고, 없으면 지금 수에
+/// [delta] 를 더한다. [mine] 이 null 이면 내 반응 여부는 그대로다. 수가 0 이하가 되면
+/// 그 반응을 뺀다.
+MessageResponse withReactionChanged(
+  MessageResponse message,
+  String emoji, {
+  int? count,
+  int delta = 0,
+  bool? mine,
+}) {
+  final reactions = [...message.reactions];
+  final at = reactions.indexWhere((reaction) => reaction.emoji == emoji);
+  final current = at == -1 ? null : reactions[at];
+  final next = ReactionResponse(
+    emoji: emoji,
+    count: count ?? (current?.count ?? 0) + delta,
+    myReaction: mine ?? current?.myReaction ?? false,
+  );
+  if (next.count <= 0) {
+    if (at != -1) reactions.removeAt(at);
+  } else if (at == -1) {
+    reactions.add(next);
+  } else {
+    reactions[at] = next;
+  }
+  return message.copyWith(reactions: reactions);
+}
 
 /// 소켓 `message` payload 처럼 반응이 `userIds` 로 온 [message] 에 내 반응 여부를 채운다.
 /// `userIds` 가 없는 반응(목록 조회 응답)은 서버가 준 `myReaction` 을 그대로 둔다.

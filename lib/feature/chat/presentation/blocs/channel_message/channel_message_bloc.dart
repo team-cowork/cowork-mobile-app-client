@@ -24,7 +24,6 @@ import '../../../data/model/requests/message_attachment_request.dart';
 import '../../../data/model/requests/send_message_request.dart';
 import '../../../data/model/responses/attachment_response.dart';
 import '../../../data/model/responses/message_response.dart';
-import '../../../data/model/responses/reaction_response.dart';
 import '../../../data/repositories/chat_file_repository.dart';
 import '../../../data/repositories/message_repository.dart';
 import '../../../domain/chat_message.dart';
@@ -795,23 +794,13 @@ class ChannelMessageBloc
   }) {
     final index = _messages.indexWhere((other) => other.id == messageId);
     if (index == -1) return false;
-    final message = _messages[index];
-    final reactions = [...message.reactions];
-    final at = reactions.indexWhere((reaction) => reaction.emoji == emoji);
-    final current = at == -1 ? null : reactions[at];
-    final next = ReactionResponse(
-      emoji: emoji,
-      count: count ?? (current?.count ?? 0) + delta,
-      myReaction: mine ?? current?.myReaction ?? false,
+    _messages[index] = withReactionChanged(
+      _messages[index],
+      emoji,
+      count: count,
+      delta: delta,
+      mine: mine,
     );
-    if (next.count <= 0) {
-      if (at != -1) reactions.removeAt(at);
-    } else if (at == -1) {
-      reactions.add(next);
-    } else {
-      reactions[at] = next;
-    }
-    _messages[index] = message.copyWith(reactions: reactions);
     return true;
   }
 
