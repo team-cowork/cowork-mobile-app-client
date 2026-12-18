@@ -186,6 +186,24 @@ void main() {
       expect(find.bySemanticsLabel('🎉 반응 1개'), findsOneWidget);
     });
 
+    testWidgets('폭 320 화면에서도 빠른 반응 여덟 개가 넘치지 않고 눌린다', (tester) async {
+      await tester.binding.setSurfaceSize(const Size(320, 640));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final gateway = FakeMessageGateway(messages: [otherMessage]);
+      await pumpChannel(tester, gateway);
+
+      await tester.longPress(messageText('남의 메시지'));
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      await tester.tap(find.bySemanticsLabel('✅ 반응'));
+      await tester.pumpAndSettle();
+      expect(
+        gateway.bodies['POST /chat/chat/channels/10/messages/m1/reactions'],
+        {'emoji': '✅'},
+      );
+    });
+
     testWidgets('내가 단 반응 칩을 누르면 뗀다', (tester) async {
       final gateway = FakeMessageGateway(
         messages: [

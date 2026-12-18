@@ -669,35 +669,44 @@ class _QuickReactions extends StatelessWidget {
         AppSpacing.s12,
         AppSpacing.s8,
       ),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          for (final emoji in emojis)
-            Semantics(
-              button: true,
-              selected: mine.contains(emoji),
-              label: '$emoji 반응',
-              excludeSemantics: true,
-              child: Material(
-                color: mine.contains(emoji)
-                    ? colors.primary.withValues(alpha: 0.16)
-                    : Colors.transparent,
-                shape: const CircleBorder(),
-                child: InkWell(
-                  customBorder: const CircleBorder(),
-                  onTap: () => Navigator.of(
-                    context,
-                  ).pop<_MessageChoice>(_ReactChoice(emoji)),
-                  child: SizedBox.square(
-                    dimension: 40,
-                    child: Center(
-                      child: Text(emoji, style: const TextStyle(fontSize: 22)),
+      // 좁은 화면(폭 320 등)에서는 여덟 칸이 다 들어가도록 칸을 줄인다.
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final cell = min(40.0, constraints.maxWidth / emojis.length);
+          return Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              for (final emoji in emojis)
+                Semantics(
+                  button: true,
+                  selected: mine.contains(emoji),
+                  label: '$emoji 반응',
+                  excludeSemantics: true,
+                  child: Material(
+                    color: mine.contains(emoji)
+                        ? colors.primary.withValues(alpha: 0.16)
+                        : Colors.transparent,
+                    shape: const CircleBorder(),
+                    child: InkWell(
+                      customBorder: const CircleBorder(),
+                      onTap: () => Navigator.of(
+                        context,
+                      ).pop<_MessageChoice>(_ReactChoice(emoji)),
+                      child: SizedBox.square(
+                        dimension: cell,
+                        child: Center(
+                          child: Text(
+                            emoji,
+                            style: const TextStyle(fontSize: 22),
+                          ),
+                        ),
+                      ),
                     ),
                   ),
                 ),
-              ),
-            ),
-        ],
+            ],
+          );
+        },
       ),
     );
   }
