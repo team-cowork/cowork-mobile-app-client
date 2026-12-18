@@ -1,6 +1,7 @@
 import 'package:cowork_app/core/utils/async_state.dart';
 import 'package:cowork_app/feature/channel/data/repositories/channel_repository.dart';
 import 'package:cowork_app/feature/chat/data/repositories/message_repository.dart';
+import 'package:cowork_app/feature/chat/domain/chat_message.dart';
 import 'package:cowork_app/feature/chat/domain/message_thread.dart';
 import 'package:cowork_app/feature/chat/presentation/blocs/thread/thread_bloc.dart';
 import 'package:cowork_app/feature/profile/data/repositories/profile_repository.dart';
@@ -235,6 +236,63 @@ void main() {
 
     expect(_replyTexts(bloc), ['고친 답글']);
     expect(_data(bloc).rootMessage.text, '고친 부모');
+  });
+
+  test('부모 메시지와 답글의 반응 수, 고정 여부를 반영하고 다른 채널 것은 거른다', () async {
+    final socket = FakeChatSocket();
+    final bloc = await _loaded(_gateway(), socket);
+    addTearDown(bloc.close);
+
+    socket
+      ..push('message:reaction:added', {
+        'messageId': 'm1',
+        'channelId': 10,
+        'emoji': '👍',
+        'userId': 3,
+        'count': 2,
+      })
+      ..push('message:reaction:added', {
+        'messageId': 'r1',
+        'channelId': 10,
+        'emoji': '🎉',
+        'userId': 3,
+        'count': 1,
+      })
+      ..push('message:reaction:added', {
+        'messageId': 'r2',
+        'channelId': 11,
+        'emoji': '👀',
+        'userId': 3,
+        'count': 1,
+      })
+      ..push('message:pinned', {'messageId': 'm1', 'channelId': 10})
+      ..push('message:pinned', {'messageId': 'r2', 'channelId': 11});
+    await pumpEventQueue();
+
+    List<(String, int)> reactions(ChatMessage message) => [
+      for (final reaction in message.reactions)
+        (reaction.emoji, reaction.count),
+    ];
+    final data = _data(bloc);
+    expect(reactions(data.rootMessage), [('👍', 2)]);
+    expect(reactions(data.replies[0]), [('🎉', 1)]);
+    expect(reactions(data.replies[1]), isEmpty);
+    expect(data.rootMessage.pinned, isTrue);
+    expect(data.replies[1].pinned, isFalse);
+
+    socket
+      ..push('message:reaction:removed', {
+        'messageId': 'r1',
+        'channelId': 10,
+        'emoji': '🎉',
+        'userId': 3,
+        'count': 0,
+      })
+      ..push('message:unpinned', {'messageId': 'm1', 'channelId': 10});
+    await pumpEventQueue();
+
+    expect(reactions(_data(bloc).replies[0]), isEmpty);
+    expect(_data(bloc).rootMessage.pinned, isFalse);
   });
 
   test('부모 메시지가 지워지면 실패 상태가 된다', () async {

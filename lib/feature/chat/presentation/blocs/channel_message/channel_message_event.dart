@@ -38,6 +38,16 @@ sealed class ChannelMessageEvent extends Equatable {
   const factory ChannelMessageEvent.deleted(String messageId) =
       ChannelMessageDeleted;
 
+  /// 메시지의 [emoji] 반응을 켜고 끈다. 내가 이미 단 이모지면 떼고, 아니면 단다.
+  const factory ChannelMessageEvent.reactionToggled(
+    String messageId,
+    String emoji,
+  ) = ChannelMessageReactionToggled;
+
+  /// 메시지를 고정하거나, 고정된 메시지면 푼다.
+  const factory ChannelMessageEvent.pinToggled(String messageId) =
+      ChannelMessagePinToggled;
+
   @override
   List<Object?> get props => [];
 }
@@ -99,6 +109,25 @@ final class ChannelMessageEdited extends ChannelMessageEvent {
 
 final class ChannelMessageDeleted extends ChannelMessageEvent {
   const ChannelMessageDeleted(this.messageId);
+
+  final String messageId;
+
+  @override
+  List<Object?> get props => [messageId];
+}
+
+final class ChannelMessageReactionToggled extends ChannelMessageEvent {
+  const ChannelMessageReactionToggled(this.messageId, this.emoji);
+
+  final String messageId;
+  final String emoji;
+
+  @override
+  List<Object?> get props => [messageId, emoji];
+}
+
+final class ChannelMessagePinToggled extends ChannelMessageEvent {
+  const ChannelMessagePinToggled(this.messageId);
 
   final String messageId;
 

@@ -4,6 +4,7 @@ import '../feature/channel/presentation/views/channel_settings_view.dart';
 import '../feature/channel/presentation/views/members_view.dart';
 import '../feature/chat/presentation/views/channel_view.dart';
 import '../feature/chat/presentation/views/dm_list_view.dart';
+import '../feature/chat/presentation/views/pinned_messages_view.dart';
 import '../feature/chat/presentation/views/thread_view.dart';
 import '../feature/issues/domain/issue_detail_args.dart';
 import '../feature/issues/presentation/views/issue_detail_view.dart';
@@ -55,6 +56,12 @@ final channelRoute = GoRoute(
       path: 'settings',
       builder: (context, state) =>
           ChannelSettingsView(channelId: _channelIdOf(state)!),
+    ),
+    // 고른 메시지 id 를 돌려주며 닫힌다.
+    GoRoute(
+      path: 'pins',
+      builder: (context, state) =>
+          PinnedMessagesView(channelId: _channelIdOf(state)!),
     ),
   ],
 );

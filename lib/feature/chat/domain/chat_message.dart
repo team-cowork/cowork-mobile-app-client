@@ -3,6 +3,7 @@ import 'package:equatable/equatable.dart';
 import '../../../shared/domain/enums/chat_avatar_color.dart';
 import '../../../shared/domain/profile_entity.dart';
 import 'chat_attachment.dart';
+import 'chat_reaction.dart';
 import 'chat_upload.dart';
 
 class ChatMessage extends Equatable {
@@ -15,6 +16,8 @@ class ChatMessage extends Equatable {
     this.attachments = const [],
     this.editable = false,
     this.upload,
+    this.reactions = const [],
+    this.pinned = false,
   });
 
   final String id;
@@ -32,6 +35,12 @@ class ChatMessage extends Equatable {
   /// 내가 보내는 중이거나 보내지 못한 파일 메시지면 그 상태. 저장된 메시지는 null.
   final ChatUpload? upload;
 
+  /// 이모지 반응. 한 명도 남지 않은 이모지는 들어 있지 않다.
+  final List<ChatReaction> reactions;
+
+  /// 채널에 고정된 메시지인지.
+  final bool pinned;
+
   @override
   List<Object?> get props => [
     id,
@@ -42,5 +51,7 @@ class ChatMessage extends Equatable {
     attachments,
     editable,
     upload,
+    reactions,
+    pinned,
   ];
 }

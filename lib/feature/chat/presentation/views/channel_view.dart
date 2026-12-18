@@ -4,6 +4,7 @@ import 'dart:math';
 import 'package:cowork_design_system/design_system.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show RenderSliver;
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 
@@ -110,6 +111,12 @@ class ChannelView extends StatelessWidget {
                     context.push('/chat/channel/$channelId/members'),
                 onMoreTap: () =>
                     context.push('/chat/channel/$channelId/settings'),
+                // 메시지를 보여 주는 종류에만 고정 메시지가 있다.
+                onPinsTap: switch (data.type) {
+                  ChannelType.chat ||
+                  ChannelType.webhook => () => _openPins(context),
+                  _ => null,
+                },
               ),
               ...switch (data.type) {
                 ChannelType.chat => [
@@ -144,6 +151,26 @@ class ChannelView extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+
+  /// 고정된 메시지 목록을 연다. 거기서 메시지를 고르면 그 메시지 앞뒤를 읽어 이 화면을
+  /// 새로 연다. 지금 대화는 최근 메시지만 들고 있을 수 있어, 검색 결과에서 열 때와 같은
+  /// 길(`messageId`)로 연다. 쌓지 않고 바꿔 끼워 뒤로 가기가 채널 앞 화면으로 간다.
+  Future<void> _openPins(BuildContext context) async {
+    final messageId = await context.push<String>(
+      '/chat/channel/$channelId/pins',
+    );
+    if (messageId == null || !context.mounted) return;
+    context.pushReplacement(
+      Uri(
+        path: '/chat/channel/$channelId',
+        queryParameters: {
+          'messageId': messageId,
+          if (_isDirect) 'dm': '',
+          'dmName': ?dmName,
+        },
+      ).toString(),
     );
   }
 
@@ -448,9 +475,10 @@ class _MessageListState extends State<_MessageList> {
           queryParameters: {'parentMessageId': message.id},
         ).toString(),
       ),
-      onLongPress: message.editable
-          ? () => _showMessageActions(context, message)
-          : null,
+      onLongPress: () => _showMessageActions(context, message),
+      onReactionTap: (emoji) => context.read<ChannelMessageBloc>().add(
+        ChannelMessageEvent.reactionToggled(message.id, emoji),
+      ),
       onAttachmentTap: (index) => _openAttachment(context, message, index),
       imageBuilder: (index, attachment) => AttachmentImagePreview(
         key: ValueKey('${message.id}/$index'),
@@ -497,34 +525,67 @@ class _MessageListState extends State<_MessageList> {
     if (failure != null && mounted) ChannelView._notify(context, failure);
   }
 
-  /// 내 메시지를 길게 눌렀을 때. 고치거나 지울지 고르게 한다.
+  /// 메시지를 길게 눌렀을 때. 반응을 달거나 복사·고정하고, 내 메시지면 고치거나
+  /// 지울 수도 있게 한다.
+  ///
+  /// 고정은 채널 역할(`message_pin`)이 있어야 하지만 앱이 그 권한을 알 수 없어 늘
+  /// 보이고, 권한이 없으면 서버 사유를 알린다.
   static Future<void> _showMessageActions(
     BuildContext context,
     ChatMessage message,
   ) async {
     final bloc = context.read<ChannelMessageBloc>();
-    final action = await _ActionSheet.show(context, const [
-      _ActionItem(
-        icon: Icons.edit_outlined,
-        label: '메시지 수정',
-        value: _MessageAction.edit,
+    final choice = await _ActionSheet.show<_MessageChoice>(
+      context,
+      [
+        if (message.text.trim().isNotEmpty)
+          const _ActionItem(
+            icon: Icons.copy_outlined,
+            label: '메시지 복사',
+            value: _ActionChoice(_MessageAction.copy),
+          ),
+        _ActionItem(
+          icon: Icons.push_pin_outlined,
+          label: message.pinned ? '고정 해제' : '메시지 고정',
+          value: const _ActionChoice(_MessageAction.pin),
+        ),
+        if (message.editable) ...const [
+          _ActionItem(
+            icon: Icons.edit_outlined,
+            label: '메시지 수정',
+            value: _ActionChoice(_MessageAction.edit),
+          ),
+          _ActionItem(
+            icon: Icons.delete_outline,
+            label: '메시지 삭제',
+            value: _ActionChoice(_MessageAction.delete),
+            destructive: true,
+          ),
+        ],
+      ],
+      header: _QuickReactions(
+        mine: {
+          for (final reaction in message.reactions)
+            if (reaction.mine) reaction.emoji,
+        },
       ),
-      _ActionItem(
-        icon: Icons.delete_outline,
-        label: '메시지 삭제',
-        value: _MessageAction.delete,
-        destructive: true,
-      ),
-    ]);
-    if (!context.mounted || action == null) return;
+    );
+    if (!context.mounted || choice == null) return;
 
-    switch (action) {
-      case _MessageAction.edit:
+    switch (choice) {
+      case _ReactChoice(:final emoji):
+        bloc.add(ChannelMessageEvent.reactionToggled(message.id, emoji));
+      case _ActionChoice(action: _MessageAction.copy):
+        await Clipboard.setData(ClipboardData(text: message.text));
+        if (context.mounted) ChannelView._notify(context, '메시지를 복사했어요.');
+      case _ActionChoice(action: _MessageAction.pin):
+        bloc.add(ChannelMessageEvent.pinToggled(message.id));
+      case _ActionChoice(action: _MessageAction.edit):
         final text = await _EditMessageSheet.show(context, message.text);
         if (text != null) {
           bloc.add(ChannelMessageEvent.edited(message.id, text));
         }
-      case _MessageAction.delete:
+      case _ActionChoice(action: _MessageAction.delete):
         final confirmed = await CoworkDialog.show(
           context,
           title: '메시지를 삭제할까요?',
@@ -569,7 +630,87 @@ class _MessageListState extends State<_MessageList> {
   }
 }
 
-enum _MessageAction { edit, delete }
+enum _MessageAction { copy, pin, edit, delete }
+
+/// 메시지 메뉴에서 고른 것. 줄 하나를 고르거나 위 이모지 하나를 고른다.
+sealed class _MessageChoice {
+  const _MessageChoice();
+}
+
+final class _ActionChoice extends _MessageChoice {
+  const _ActionChoice(this.action);
+
+  final _MessageAction action;
+}
+
+final class _ReactChoice extends _MessageChoice {
+  const _ReactChoice(this.emoji);
+
+  final String emoji;
+}
+
+/// 메시지 메뉴 맨 위의 빠른 반응. 웹과 같은 이모지를 같은 순서로 둔다. 내가 이미 단
+/// 이모지([mine])는 강조하고, 다시 고르면 뗀다.
+class _QuickReactions extends StatelessWidget {
+  const _QuickReactions({required this.mine});
+
+  final Set<String> mine;
+
+  static const emojis = ['👍', '❤️', '😂', '🎉', '😮', '😢', '👀', '✅'];
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.s12,
+        AppSpacing.s4,
+        AppSpacing.s12,
+        AppSpacing.s8,
+      ),
+      // 좁은 화면(폭 320 등)에서는 여덟 칸이 다 들어가도록 칸을 줄인다.
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final cell = min(40.0, constraints.maxWidth / emojis.length);
+          return Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              for (final emoji in emojis)
+                Semantics(
+                  button: true,
+                  selected: mine.contains(emoji),
+                  label: '$emoji 반응',
+                  excludeSemantics: true,
+                  child: Material(
+                    color: mine.contains(emoji)
+                        ? colors.primary.withValues(alpha: 0.16)
+                        : Colors.transparent,
+                    shape: const CircleBorder(),
+                    child: InkWell(
+                      customBorder: const CircleBorder(),
+                      onTap: () => Navigator.of(
+                        context,
+                      ).pop<_MessageChoice>(_ReactChoice(emoji)),
+                      child: SizedBox.square(
+                        dimension: cell,
+                        child: Center(
+                          child: Text(
+                            emoji,
+                            style: const TextStyle(fontSize: 22),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
 
 enum _FailedFileAction { retry, discard }
 
@@ -593,20 +734,26 @@ class _ActionItem<T> {
 }
 
 /// 아래에서 올라오는 메뉴. 고른 줄의 값을 돌려주고, 그냥 닫으면 null.
+///
+/// [header] 는 줄 위에 그린다. 거기서 고른 값은 [header] 가 직접 `pop` 해 돌려준다.
 class _ActionSheet<T> extends StatelessWidget {
-  const _ActionSheet({required this.items});
+  const _ActionSheet({required this.items, this.header});
 
   final List<_ActionItem<T>> items;
+  final Widget? header;
 
-  static Future<T?> show<T>(BuildContext context, List<_ActionItem<T>> items) =>
-      showModalBottomSheet<T>(
-        context: context,
-        backgroundColor: AppColors.neutral800,
-        shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-        ),
-        builder: (_) => _ActionSheet<T>(items: items),
-      );
+  static Future<T?> show<T>(
+    BuildContext context,
+    List<_ActionItem<T>> items, {
+    Widget? header,
+  }) => showModalBottomSheet<T>(
+    context: context,
+    backgroundColor: AppColors.neutral800,
+    shape: const RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+    ),
+    builder: (_) => _ActionSheet<T>(items: items, header: header),
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -628,6 +775,7 @@ class _ActionSheet<T> extends StatelessWidget {
                 borderRadius: BorderRadius.circular(2),
               ),
             ),
+            ?header,
             for (final item in items) _ActionRow<T>(item: item),
           ],
         ),
@@ -918,6 +1066,7 @@ class _ChannelHeader extends StatelessWidget {
     this.onMembersTap,
     // ignore: unused_element_parameter -- 더보기 동작 미연결. 배선되면 이 줄을 지운다.
     this.onMoreTap,
+    this.onPinsTap,
   });
 
   final String name;
@@ -928,6 +1077,10 @@ class _ChannelHeader extends StatelessWidget {
   final VoidCallback? onBack;
   final VoidCallback? onMembersTap;
   final VoidCallback? onMoreTap;
+
+  /// 고정된 메시지 목록을 연다. null 이면 버튼을 그리지 않는다. DM 에도 고정이 있어
+  /// [isDirect] 여도 그린다.
+  final VoidCallback? onPinsTap;
 
   @override
   Widget build(BuildContext context) {
@@ -981,6 +1134,22 @@ class _ChannelHeader extends StatelessWidget {
               ],
             ),
           ),
+          if (onPinsTap case final onPinsTap?) ...[
+            Semantics(
+              button: true,
+              label: '고정된 메시지',
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: onPinsTap,
+                child: const Icon(
+                  Icons.push_pin_outlined,
+                  size: AppSize.iconMedium,
+                  color: AppColors.neutral300,
+                ),
+              ),
+            ),
+            if (!isDirect) const SizedBox(width: AppSpacing.s16),
+          ],
           if (!isDirect) ...[
             GestureDetector(onTap: onMembersTap, child: AppIcon.users()),
             const SizedBox(width: AppSpacing.s16),

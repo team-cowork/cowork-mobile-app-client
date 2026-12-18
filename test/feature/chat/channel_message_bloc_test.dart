@@ -1445,4 +1445,390 @@ void main() {
       expect(_data(bloc).errorMessage, '파일이 전송되지 않았어요. 다시 보내 주세요.');
     });
   });
+
+  group('반응', () {
+    List<(String, int, bool)> reactionsOf(ChannelMessageBloc bloc, String id) =>
+        [
+          for (final reaction in _data(
+            bloc,
+          ).messages.firstWhere((m) => m.id == id).reactions)
+            (reaction.emoji, reaction.count, reaction.mine),
+        ];
+
+    test('목록 응답의 반응과 고정 여부를 싣고, 0개인 반응은 뺀다', () async {
+      final gateway = FakeMessageGateway(
+        messages: [
+          messageJson(
+            'm1',
+            2,
+            '공지',
+            isPinned: true,
+            reactions: [
+              reactionJson('👍', 2, mine: true),
+              reactionJson('🎉', 0),
+            ],
+          ),
+        ],
+      );
+      final bloc = await _loaded(gateway, FakeChatSocket());
+      addTearDown(bloc.close);
+
+      expect(reactionsOf(bloc, 'm1'), [('👍', 2, true)]);
+      expect(_data(bloc).messages.single.pinned, isTrue);
+    });
+
+    test('새 반응을 누르면 먼저 보여 주고 서버에 단다', () async {
+      final gateway = FakeMessageGateway(
+        messages: [
+          messageJson('m1', 2, '남의 메시지', reactions: [reactionJson('👍', 1)]),
+        ],
+      );
+      final release = Completer<void>();
+      gateway.callGates['POST /chat/chat/channels/10/messages/m1/reactions'] =
+          release.future;
+      final bloc = await _loaded(gateway, FakeChatSocket());
+      addTearDown(bloc.close);
+
+      bloc.add(const ChannelMessageEvent.reactionToggled('m1', '👍'));
+      await pumpEventQueue();
+      expect(reactionsOf(bloc, 'm1'), [('👍', 2, true)]);
+
+      release.complete();
+      await pumpEventQueue();
+      expect(
+        gateway.bodies['POST /chat/chat/channels/10/messages/m1/reactions'],
+        {'emoji': '👍'},
+      );
+      expect(reactionsOf(bloc, 'm1'), [('👍', 2, true)]);
+    });
+
+    test('내가 단 반응을 다시 누르면 이모지를 주소에 담아 떼고, 0개면 뺀다', () async {
+      final gateway = FakeMessageGateway(
+        messages: [
+          messageJson(
+            'm1',
+            2,
+            '남의 메시지',
+            reactions: [reactionJson('❤️', 1, mine: true)],
+          ),
+        ],
+      );
+      final bloc = await _loaded(gateway, FakeChatSocket());
+      addTearDown(bloc.close);
+
+      bloc.add(const ChannelMessageEvent.reactionToggled('m1', '❤️'));
+      await pumpEventQueue();
+
+      expect(gateway.calls, [
+        'DELETE /chat/chat/channels/10/messages/m1/reactions/'
+            '${Uri.encodeComponent('❤️')}',
+      ]);
+      expect(reactionsOf(bloc, 'm1'), isEmpty);
+    });
+
+    test('반응 요청이 실패하면 되돌리고 사유를 싣는다', () async {
+      final gateway = FakeMessageGateway(
+        messages: [messageJson('m1', 2, '남의 메시지')],
+      )..failing = 'POST /chat/chat/channels/10/messages/m1/reactions';
+      final bloc = await _loaded(gateway, FakeChatSocket());
+      addTearDown(bloc.close);
+
+      bloc.add(const ChannelMessageEvent.reactionToggled('m1', '🎉'));
+      await pumpEventQueue();
+
+      expect(reactionsOf(bloc, 'm1'), isEmpty);
+      expect(_data(bloc).errorMessage, '(500) 서버 오류');
+    });
+
+    test('요청 중 다른 사람 반응으로 수가 맞춰졌으면 실패해도 수는 두고 내 표시만 되돌린다', () async {
+      final socket = FakeChatSocket();
+      final gateway = FakeMessageGateway(
+        messages: [
+          messageJson('m1', 2, '남의 메시지', reactions: [reactionJson('👍', 1)]),
+        ],
+      );
+      const call = 'POST /chat/chat/channels/10/messages/m1/reactions';
+      final release = Completer<void>();
+      gateway
+        ..callGates[call] = release.future
+        ..failing = call;
+      final bloc = await _loaded(gateway, socket);
+      addTearDown(bloc.close);
+
+      bloc.add(const ChannelMessageEvent.reactionToggled('m1', '👍'));
+      await pumpEventQueue();
+      expect(reactionsOf(bloc, 'm1'), [('👍', 2, true)]);
+
+      // 내 요청이 끝나기 전에 3번이 같은 이모지를 달아 서버 수가 2 가 됐다.
+      socket.push('message:reaction:added', {
+        'messageId': 'm1',
+        'channelId': 10,
+        'emoji': '👍',
+        'userId': 3,
+        'count': 2,
+      });
+      await pumpEventQueue();
+
+      release.complete();
+      await pumpEventQueue();
+      expect(reactionsOf(bloc, 'm1'), [('👍', 2, false)]);
+      expect(_data(bloc).errorMessage, '(500) 서버 오류');
+    });
+
+    test('요청 중 내 반응 이벤트가 왔으면 실패 응답이어도 되돌리지 않는다', () async {
+      final socket = FakeChatSocket();
+      final gateway = FakeMessageGateway(
+        messages: [messageJson('m1', 2, '남의 메시지')],
+      );
+      const call = 'POST /chat/chat/channels/10/messages/m1/reactions';
+      final release = Completer<void>();
+      gateway
+        ..callGates[call] = release.future
+        ..failing = call;
+      final bloc = await _loaded(gateway, socket);
+      addTearDown(bloc.close);
+
+      bloc.add(const ChannelMessageEvent.reactionToggled('m1', '👍'));
+      await pumpEventQueue();
+
+      // 서버에는 반영됐는데 응답만 실패한 경우.
+      socket.push('message:reaction:added', {
+        'messageId': 'm1',
+        'channelId': 10,
+        'emoji': '👍',
+        'userId': 1,
+        'count': 1,
+      });
+      await pumpEventQueue();
+
+      release.complete();
+      await pumpEventQueue();
+      expect(reactionsOf(bloc, 'm1'), [('👍', 1, true)]);
+    });
+
+    test('소켓으로 다시 온 메시지의 반응(userIds)에서 내 반응 여부를 읽는다', () async {
+      final socket = FakeChatSocket();
+      final bloc = await _loaded(
+        FakeMessageGateway(
+          messages: [
+            messageJson(
+              'm1',
+              2,
+              '남의 메시지',
+              reactions: [reactionJson('👍', 2, mine: true)],
+            ),
+          ],
+        ),
+        socket,
+      );
+      addTearDown(bloc.close);
+
+      socket.push(
+        'message',
+        messageJson(
+          'm1',
+          2,
+          '남의 메시지',
+          reactions: [
+            {
+              'emoji': '👍',
+              'userIds': [1, 2],
+            },
+            {
+              'emoji': '🎉',
+              'userIds': [3],
+            },
+          ],
+        ),
+      );
+      await pumpEventQueue();
+
+      expect(reactionsOf(bloc, 'm1'), [('👍', 2, true), ('🎉', 1, false)]);
+    });
+
+    test('같은 반응 요청이 끝나기 전에 또 누르면 무시한다', () async {
+      final gateway = FakeMessageGateway(
+        messages: [messageJson('m1', 2, '남의 메시지')],
+      );
+      final release = Completer<void>();
+      gateway.callGates['POST /chat/chat/channels/10/messages/m1/reactions'] =
+          release.future;
+      final bloc = await _loaded(gateway, FakeChatSocket());
+      addTearDown(bloc.close);
+
+      bloc
+        ..add(const ChannelMessageEvent.reactionToggled('m1', '👍'))
+        ..add(const ChannelMessageEvent.reactionToggled('m1', '👍'));
+      await pumpEventQueue();
+      release.complete();
+      await pumpEventQueue();
+
+      expect(gateway.calls, [
+        'POST /chat/chat/channels/10/messages/m1/reactions',
+      ]);
+      expect(reactionsOf(bloc, 'm1'), [('👍', 1, true)]);
+    });
+
+    test('소켓 반응 이벤트는 수를 맞추고, 내 반응일 때만 내 표시를 바꾼다', () async {
+      final socket = FakeChatSocket();
+      final bloc = await _loaded(
+        FakeMessageGateway(messages: [messageJson('m1', 2, '남의 메시지')]),
+        socket,
+      );
+      addTearDown(bloc.close);
+
+      Map<String, dynamic> event(int userId, int count, {int channelId = 10}) =>
+          {
+            'messageId': 'm1',
+            'channelId': channelId,
+            'emoji': '👀',
+            'userId': userId,
+            'count': count,
+          };
+
+      socket.push('message:reaction:added', event(2, 1));
+      await pumpEventQueue();
+      expect(reactionsOf(bloc, 'm1'), [('👀', 1, false)]);
+
+      socket.push('message:reaction:added', event(1, 2));
+      await pumpEventQueue();
+      expect(reactionsOf(bloc, 'm1'), [('👀', 2, true)]);
+
+      socket.push('message:reaction:removed', event(2, 1));
+      await pumpEventQueue();
+      expect(reactionsOf(bloc, 'm1'), [('👀', 1, true)]);
+
+      // 다른 채널에서 온 이벤트는 무시한다.
+      socket.push('message:reaction:removed', event(1, 0, channelId: 11));
+      await pumpEventQueue();
+      expect(reactionsOf(bloc, 'm1'), [('👀', 1, true)]);
+
+      socket.push('message:reaction:removed', event(1, 0));
+      await pumpEventQueue();
+      expect(reactionsOf(bloc, 'm1'), isEmpty);
+    });
+  });
+
+  group('고정', () {
+    bool pinnedOf(ChannelMessageBloc bloc, String id) =>
+        _data(bloc).messages.firstWhere((m) => m.id == id).pinned;
+
+    test('고정하면 서버가 받아들인 뒤 고정됨으로 보인다', () async {
+      final gateway = FakeMessageGateway(
+        messages: [messageJson('m1', 2, '남의 메시지')],
+      );
+      final bloc = await _loaded(gateway, FakeChatSocket());
+      addTearDown(bloc.close);
+
+      bloc.add(const ChannelMessageEvent.pinToggled('m1'));
+      await pumpEventQueue();
+
+      expect(gateway.calls, ['POST /chat/chat/channels/10/pins/m1']);
+      expect(pinnedOf(bloc, 'm1'), isTrue);
+    });
+
+    test('고정된 메시지는 고정을 푼다', () async {
+      final gateway = FakeMessageGateway(
+        messages: [messageJson('m1', 2, '공지', isPinned: true)],
+      );
+      final bloc = await _loaded(gateway, FakeChatSocket());
+      addTearDown(bloc.close);
+
+      bloc.add(const ChannelMessageEvent.pinToggled('m1'));
+      await pumpEventQueue();
+
+      expect(gateway.calls, ['DELETE /chat/chat/channels/10/pins/m1']);
+      expect(pinnedOf(bloc, 'm1'), isFalse);
+    });
+
+    test('고정이 실패하면 그대로 두고 서버 사유를 싣는다', () async {
+      final gateway = FakeMessageGateway(
+        messages: [messageJson('m1', 2, '남의 메시지')],
+      )..failing = 'POST /chat/chat/channels/10/pins/m1';
+      final bloc = await _loaded(gateway, FakeChatSocket());
+      addTearDown(bloc.close);
+
+      bloc.add(const ChannelMessageEvent.pinToggled('m1'));
+      await pumpEventQueue();
+
+      expect(pinnedOf(bloc, 'm1'), isFalse);
+      expect(_data(bloc).errorMessage, '(500) 서버 오류');
+    });
+
+    test('고정 권한이 없으면(403) 그대로 두고 서버의 권한 사유를 싣는다', () async {
+      final gateway = FakeMessageGateway(
+        messages: [messageJson('m1', 2, '남의 메시지')],
+      );
+      gateway.rejections['POST /chat/chat/channels/10/pins/m1'] = (
+        403,
+        '채널 메시지 읽기 또는 요청한 작업 권한이 없습니다',
+      );
+      final bloc = await _loaded(gateway, FakeChatSocket());
+      addTearDown(bloc.close);
+
+      bloc.add(const ChannelMessageEvent.pinToggled('m1'));
+      await pumpEventQueue();
+
+      expect(pinnedOf(bloc, 'm1'), isFalse);
+      expect(_data(bloc).errorMessage, '(403) 채널 메시지 읽기 또는 요청한 작업 권한이 없습니다');
+
+      // 실패한 요청이 끝났으니 다시 누르면 또 보낸다.
+      bloc.add(const ChannelMessageEvent.pinToggled('m1'));
+      await pumpEventQueue();
+      expect(
+        gateway.calls.where((c) => c == 'POST /chat/chat/channels/10/pins/m1'),
+        hasLength(2),
+      );
+    });
+
+    test('이미 고정·해제돼 400 이면 그 상태로 맞추고 사유를 싣는다', () async {
+      final gateway = FakeMessageGateway(
+        messages: [
+          messageJson('m1', 2, '남의 메시지'),
+          messageJson('m2', 2, '공지', isPinned: true),
+        ],
+      );
+      gateway.rejections['POST /chat/chat/channels/10/pins/m1'] = (
+        400,
+        '이미 고정된 메시지입니다',
+      );
+      gateway.rejections['DELETE /chat/chat/channels/10/pins/m2'] = (
+        400,
+        '고정되지 않은 메시지입니다',
+      );
+      final bloc = await _loaded(gateway, FakeChatSocket());
+      addTearDown(bloc.close);
+
+      bloc.add(const ChannelMessageEvent.pinToggled('m1'));
+      await pumpEventQueue();
+      expect(pinnedOf(bloc, 'm1'), isTrue);
+      expect(_data(bloc).errorMessage, '(400) 이미 고정된 메시지입니다');
+
+      bloc.add(const ChannelMessageEvent.pinToggled('m2'));
+      await pumpEventQueue();
+      expect(pinnedOf(bloc, 'm2'), isFalse);
+      expect(_data(bloc).errorMessage, '(400) 고정되지 않은 메시지입니다');
+    });
+
+    test('소켓 고정·해제 이벤트를 이 채널 것만 반영한다', () async {
+      final socket = FakeChatSocket();
+      final bloc = await _loaded(
+        FakeMessageGateway(messages: [messageJson('m1', 2, '남의 메시지')]),
+        socket,
+      );
+      addTearDown(bloc.close);
+
+      socket.push('message:pinned', {'messageId': 'm1', 'channelId': 11});
+      await pumpEventQueue();
+      expect(pinnedOf(bloc, 'm1'), isFalse);
+
+      socket.push('message:pinned', {'messageId': 'm1', 'channelId': 10});
+      await pumpEventQueue();
+      expect(pinnedOf(bloc, 'm1'), isTrue);
+
+      socket.push('message:unpinned', {'messageId': 'm1', 'channelId': 10});
+      await pumpEventQueue();
+      expect(pinnedOf(bloc, 'm1'), isFalse);
+    });
+  });
 }

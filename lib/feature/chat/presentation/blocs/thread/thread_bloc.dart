@@ -356,7 +356,41 @@ class ThreadBloc extends Bloc<ThreadEvent, ThreadState> {
       case ChannelAccessLost():
         // 채널 화면이 사유를 알리고 위에 열린 스레드까지 걷는다.
         return false;
+      case ReactionChanged(:final channelId) || PinChanged(:final channelId)
+          when channelId != this.channelId:
+        return false;
+      case ReactionChanged(:final messageId, :final emoji, :final count):
+        // 스레드 화면에는 반응을 다는 곳이 없어 수만 맞춘다. 내 반응 여부는 읽어 온
+        // 값 그대로다.
+        return _update(
+          messageId,
+          (message) => withReactionChanged(message, emoji, count: count),
+        );
+      case PinChanged(:final messageId, :final pinned):
+        return _update(
+          messageId,
+          (message) => message.isPinned == pinned
+              ? message
+              : message.copyWith(isPinned: pinned),
+        );
     }
+  }
+
+  /// 부모 메시지나 답글 중 [messageId] 를 [change] 로 바꾼다. 바뀐 게 있으면 true.
+  bool _update(
+    String messageId,
+    MessageResponse Function(MessageResponse message) change,
+  ) {
+    final root = _root;
+    if (root != null && root.id == messageId) {
+      _root = change(root);
+      return _root != root;
+    }
+    final index = _replies.indexWhere((other) => other.id == messageId);
+    if (index == -1) return false;
+    final before = _replies[index];
+    _replies[index] = change(before);
+    return _replies[index] != before;
   }
 
   /// 답글을 처음부터 다시 읽어 [_replies] 와 맞춘다.
