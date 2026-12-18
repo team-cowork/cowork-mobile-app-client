@@ -60,10 +60,15 @@ class _PushMessageListenerState extends State<PushMessageListener> {
 
   void _show(PushMessageData message) {
     final text = [?message.title, ?message.body].join('\n');
-    final messenger = ScaffoldMessenger.of(context)..hideCurrentSnackBar();
-    final banner = messenger.showSnackBar(
+    // 앞 푸시 배너는 새 것으로 바꾸고, 다른 안내(전송 실패 등)는 지우지 않고 그 뒤에
+    // 줄 세운다.
+    if (_bannerVisible) _banner?.close();
+    final banner = ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(text.isEmpty ? '새 알림이 있어요' : text),
+        // action 이 있으면 기본으로 닫힐 때까지 남는다. 그러면 뒤에 줄 선 안내가
+        // 나오지 못하니 시간이 지나면 닫는다.
+        persist: false,
         action: SnackBarAction(label: '보기', onPressed: _openNotifications),
         onVisible: () {
           _bannerVisible = true;

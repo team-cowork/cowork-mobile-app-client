@@ -59,6 +59,48 @@ void main() {
     expect(router.state.uri.path, '/notifications');
   });
 
+  testWidgets('푸시 배너는 시간이 지나면 닫히고, 뒤에 줄 선 안내가 나온다', (tester) async {
+    await pumpApp(tester);
+    final messenger = tester.state<ScaffoldMessengerState>(
+      find.byType(ScaffoldMessenger),
+    );
+
+    messages.foregroundController.add(push());
+    await tester.pumpAndSettle();
+    messenger.showSnackBar(const SnackBar(content: Text('메시지를 보내지 못했어요')));
+    await tester.pump();
+    expect(find.text('메시지를 보내지 못했어요'), findsNothing);
+
+    await tester.pump(const Duration(seconds: 10));
+    await tester.pumpAndSettle();
+
+    expect(find.text('새 메시지\n안녕하세요'), findsNothing);
+    expect(find.text('메시지를 보내지 못했어요'), findsOneWidget);
+  });
+
+  testWidgets('푸시가 와도 보이던 다른 안내는 지우지 않고, 앞 푸시 배너만 바꾼다', (tester) async {
+    await pumpApp(tester);
+    final messenger = tester.state<ScaffoldMessengerState>(
+      find.byType(ScaffoldMessenger),
+    );
+    messenger.showSnackBar(const SnackBar(content: Text('메시지를 보내지 못했어요')));
+    await tester.pumpAndSettle();
+
+    messages.foregroundController.add(push());
+    await tester.pumpAndSettle();
+    expect(find.text('메시지를 보내지 못했어요'), findsOneWidget);
+    expect(find.text('새 메시지\n안녕하세요'), findsNothing);
+
+    await tester.pump(const Duration(seconds: 10));
+    await tester.pumpAndSettle();
+    expect(find.text('새 메시지\n안녕하세요'), findsOneWidget);
+
+    messages.foregroundController.add(push(eventId: 'e2', title: '두 번째'));
+    await tester.pumpAndSettle();
+    expect(find.text('새 메시지\n안녕하세요'), findsNothing);
+    expect(find.textContaining('두 번째'), findsOneWidget);
+  });
+
   testWidgets('푸시를 누르면 알림 화면으로 간다', (tester) async {
     await pumpApp(tester);
 
