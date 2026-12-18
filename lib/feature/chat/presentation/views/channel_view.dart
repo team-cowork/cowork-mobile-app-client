@@ -167,7 +167,7 @@ class ChannelView extends StatelessWidget {
         path: '/chat/channel/$channelId',
         queryParameters: {
           'messageId': messageId,
-          if (isDirect) 'dm': '',
+          if (_isDirect) 'dm': '',
           'dmName': ?dmName,
         },
       ).toString(),
