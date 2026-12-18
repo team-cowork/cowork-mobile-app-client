@@ -793,6 +793,36 @@ void main() {
       expect(socket.typing, ['typing:start 10', 'typing:stop 10']);
     });
 
+    testWidgets('보내기 전에 멈춰 글을 되돌려도 입력 중을 다시 알리지 않는다', (tester) async {
+      final socket = FakeChatSocket();
+      final gateway = FakeMessageGateway()..failing = 'GET /user/users/me';
+      await pumpChannel(tester, gateway, socket: socket);
+
+      await tester.enterText(find.byType(TextField), '안녕');
+      await tester.pump();
+      await tester.tap(
+        find
+            .descendant(
+              of: find.byType(CoworkMessageComposer),
+              matching: find.byType(InkWell),
+            )
+            .last,
+      );
+      await tester.pumpAndSettle();
+
+      expect(
+        tester.widget<TextField>(find.byType(TextField)).controller!.text,
+        '안녕',
+      );
+      expect(socket.typing, ['typing:start 10', 'typing:stop 10']);
+
+      // 되돌린 글을 고쳐 쓰면 그때부터 다시 알린다.
+      await tester.enterText(find.byType(TextField), '안녕하세요');
+      await tester.pump();
+      expect(socket.typing.last, 'typing:start 10');
+      expect(socket.typing, hasLength(3));
+    });
+
     testWidgets('입력 중에 채널 화면을 닫으면 채널 방에서 나가기 전에 멈춤을 알린다', (tester) async {
       final socket = FakeChatSocket();
       await pumpChannel(tester, FakeMessageGateway(), socket: socket);

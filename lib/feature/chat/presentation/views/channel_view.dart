@@ -796,8 +796,12 @@ class _MessageComposerState extends State<_MessageComposer> {
     setState(_files.clear);
 
     if (await accepted.future || !mounted) return;
-    // 기다리는 사이 새로 쓴 글은 덮어쓰지 않는다.
-    if (_controller.text.isEmpty) _controller.text = text;
+    // 기다리는 사이 새로 쓴 글은 덮어쓰지 않는다. 되돌린 글은 새로 친 게 아니라
+    // 입력 중 알림을 보내지 않도록 [_typedText] 를 먼저 맞춘다.
+    if (_controller.text.isEmpty) {
+      _typedText = text;
+      _controller.text = text;
+    }
     final room = ChannelMessageBloc.maxAttachments - _files.length;
     setState(() => _files.insertAll(0, files.take(room)));
   }
