@@ -5,7 +5,6 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../../core/network/chat_socket.dart';
 import '../../../../../core/utils/logger.dart';
-import '../../../../../shared/utils/chat_author.dart';
 import '../../../../profile/data/repositories/profile_repository.dart';
 import '../../../data/model/typing_socket_event.dart';
 
@@ -57,6 +56,9 @@ class ChannelTypingBloc extends Bloc<ChannelTypingEvent, ChannelTypingState> {
 
   /// 이만큼 입력이 없으면 멈춘 것으로 보고 멈춤을 알린다.
   final Duration idleTimeout;
+
+  /// 이름을 모르는 사람. 웹과 같이 "누군가 님이 입력 중" 으로 보인다.
+  static const unknownTypistName = '누군가';
 
   /// 다른 사람의 입력 중 알림이 이만큼 다시 오지 않으면 표시를 지운다.
   final Duration expireAfter;
@@ -166,14 +168,14 @@ class ChannelTypingBloc extends Bloc<ChannelTypingEvent, ChannelTypingState> {
     ]),
   );
 
-  /// [userId] 의 이름을 받아 온다. 받아 오기 전까지는 표시하지 않고, 실패하면 이름을
-  /// 모르는 사람으로 보인다.
+  /// [userId] 의 이름을 받아 온다. 받아 오기 전까지는 표시하지 않고, 실패하거나 이름이
+  /// 비어 있으면 [unknownTypistName] 으로 보인다.
   Future<void> _resolveName(int userId) async {
     if (!_resolving.add(userId)) return;
-    final names = {userId: unknownChatAuthor(userId).name};
+    final names = {userId: unknownTypistName};
     try {
       for (final user in await _profileRepository.fetchDisplayNames([userId])) {
-        names[user.id] = chatAuthorOf(user.id, user.displayName).name;
+        if (user.displayName.isNotEmpty) names[user.id] = user.displayName;
       }
     } catch (e, s) {
       Logger.e('입력 중인 사람 이름 조회 실패', tag: 'Chat', error: e, stackTrace: s);

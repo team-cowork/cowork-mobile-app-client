@@ -125,6 +125,16 @@ void main() {
       expect(typing.state.names, ['서연']);
     });
 
+    test('이름을 모르는 사람은 웹과 같이 누군가로 보인다', () async {
+      final typing = bloc();
+      await pumpEventQueue();
+
+      pushTyping(99);
+      await pumpEventQueue();
+
+      expect(typing.state.names, ['누군가']);
+    });
+
     test('내 다른 기기와 다른 채널의 알림은 보이지 않는다', () async {
       final typing = bloc();
 
