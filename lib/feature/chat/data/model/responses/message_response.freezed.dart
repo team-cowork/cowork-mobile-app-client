@@ -22,7 +22,9 @@ mixin _$MessageResponse {
  String get type;/// 붙은 파일. `FILE` 메시지는 [content] 가 비어 있을 수 있다.
  List<AttachmentResponse> get attachments; DateTime get createdAt;/// 스레드 답글이면 부모 메시지 id. 최상위 메시지는 null.
  String? get parentMessageId;/// 보낸 쪽이 붙인 멱등성 키. 내가 보낸 메시지를 맞춰 볼 때 쓴다.
- String? get clientMessageId;
+ String? get clientMessageId;/// 채널에 고정된 메시지인지.
+ bool get isPinned;/// 이모지 반응. 이모지마다 하나씩이다.
+ List<ReactionResponse> get reactions;
 /// Create a copy of MessageResponse
 /// with the given fields replaced by the non-null parameter values.
 @JsonKey(includeFromJson: false, includeToJson: false)
@@ -35,16 +37,16 @@ $MessageResponseCopyWith<MessageResponse> get copyWith => _$MessageResponseCopyW
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is MessageResponse&&(identical(other.id, id) || other.id == id)&&(identical(other.channelId, channelId) || other.channelId == channelId)&&(identical(other.authorId, authorId) || other.authorId == authorId)&&(identical(other.webhook, webhook) || other.webhook == webhook)&&(identical(other.content, content) || other.content == content)&&(identical(other.type, type) || other.type == type)&&const DeepCollectionEquality().equals(other.attachments, attachments)&&(identical(other.createdAt, createdAt) || other.createdAt == createdAt)&&(identical(other.parentMessageId, parentMessageId) || other.parentMessageId == parentMessageId)&&(identical(other.clientMessageId, clientMessageId) || other.clientMessageId == clientMessageId));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is MessageResponse&&(identical(other.id, id) || other.id == id)&&(identical(other.channelId, channelId) || other.channelId == channelId)&&(identical(other.authorId, authorId) || other.authorId == authorId)&&(identical(other.webhook, webhook) || other.webhook == webhook)&&(identical(other.content, content) || other.content == content)&&(identical(other.type, type) || other.type == type)&&const DeepCollectionEquality().equals(other.attachments, attachments)&&(identical(other.createdAt, createdAt) || other.createdAt == createdAt)&&(identical(other.parentMessageId, parentMessageId) || other.parentMessageId == parentMessageId)&&(identical(other.clientMessageId, clientMessageId) || other.clientMessageId == clientMessageId)&&(identical(other.isPinned, isPinned) || other.isPinned == isPinned)&&const DeepCollectionEquality().equals(other.reactions, reactions));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hash(runtimeType,id,channelId,authorId,webhook,content,type,const DeepCollectionEquality().hash(attachments),createdAt,parentMessageId,clientMessageId);
+int get hashCode => Object.hash(runtimeType,id,channelId,authorId,webhook,content,type,const DeepCollectionEquality().hash(attachments),createdAt,parentMessageId,clientMessageId,isPinned,const DeepCollectionEquality().hash(reactions));
 
 @override
 String toString() {
-  return 'MessageResponse(id: $id, channelId: $channelId, authorId: $authorId, webhook: $webhook, content: $content, type: $type, attachments: $attachments, createdAt: $createdAt, parentMessageId: $parentMessageId, clientMessageId: $clientMessageId)';
+  return 'MessageResponse(id: $id, channelId: $channelId, authorId: $authorId, webhook: $webhook, content: $content, type: $type, attachments: $attachments, createdAt: $createdAt, parentMessageId: $parentMessageId, clientMessageId: $clientMessageId, isPinned: $isPinned, reactions: $reactions)';
 }
 
 
@@ -55,7 +57,7 @@ abstract mixin class $MessageResponseCopyWith<$Res>  {
   factory $MessageResponseCopyWith(MessageResponse value, $Res Function(MessageResponse) _then) = _$MessageResponseCopyWithImpl;
 @useResult
 $Res call({
-@JsonKey(name: '_id') String id, int channelId, int? authorId, WebhookAuthorResponse? webhook, String content, String type, List<AttachmentResponse> attachments, DateTime createdAt, String? parentMessageId, String? clientMessageId
+@JsonKey(name: '_id') String id, int channelId, int? authorId, WebhookAuthorResponse? webhook, String content, String type, List<AttachmentResponse> attachments, DateTime createdAt, String? parentMessageId, String? clientMessageId, bool isPinned, List<ReactionResponse> reactions
 });
 
 
@@ -72,7 +74,7 @@ class _$MessageResponseCopyWithImpl<$Res>
 
 /// Create a copy of MessageResponse
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? id = null,Object? channelId = null,Object? authorId = freezed,Object? webhook = freezed,Object? content = null,Object? type = null,Object? attachments = null,Object? createdAt = null,Object? parentMessageId = freezed,Object? clientMessageId = freezed,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? id = null,Object? channelId = null,Object? authorId = freezed,Object? webhook = freezed,Object? content = null,Object? type = null,Object? attachments = null,Object? createdAt = null,Object? parentMessageId = freezed,Object? clientMessageId = freezed,Object? isPinned = null,Object? reactions = null,}) {
   return _then(_self.copyWith(
 id: null == id ? _self.id : id // ignore: cast_nullable_to_non_nullable
 as String,channelId: null == channelId ? _self.channelId : channelId // ignore: cast_nullable_to_non_nullable
@@ -84,7 +86,9 @@ as String,attachments: null == attachments ? _self.attachments : attachments // 
 as List<AttachmentResponse>,createdAt: null == createdAt ? _self.createdAt : createdAt // ignore: cast_nullable_to_non_nullable
 as DateTime,parentMessageId: freezed == parentMessageId ? _self.parentMessageId : parentMessageId // ignore: cast_nullable_to_non_nullable
 as String?,clientMessageId: freezed == clientMessageId ? _self.clientMessageId : clientMessageId // ignore: cast_nullable_to_non_nullable
-as String?,
+as String?,isPinned: null == isPinned ? _self.isPinned : isPinned // ignore: cast_nullable_to_non_nullable
+as bool,reactions: null == reactions ? _self.reactions : reactions // ignore: cast_nullable_to_non_nullable
+as List<ReactionResponse>,
   ));
 }
 /// Create a copy of MessageResponse
@@ -181,10 +185,10 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function(@JsonKey(name: '_id')  String id,  int channelId,  int? authorId,  WebhookAuthorResponse? webhook,  String content,  String type,  List<AttachmentResponse> attachments,  DateTime createdAt,  String? parentMessageId,  String? clientMessageId)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function(@JsonKey(name: '_id')  String id,  int channelId,  int? authorId,  WebhookAuthorResponse? webhook,  String content,  String type,  List<AttachmentResponse> attachments,  DateTime createdAt,  String? parentMessageId,  String? clientMessageId,  bool isPinned,  List<ReactionResponse> reactions)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _MessageResponse() when $default != null:
-return $default(_that.id,_that.channelId,_that.authorId,_that.webhook,_that.content,_that.type,_that.attachments,_that.createdAt,_that.parentMessageId,_that.clientMessageId);case _:
+return $default(_that.id,_that.channelId,_that.authorId,_that.webhook,_that.content,_that.type,_that.attachments,_that.createdAt,_that.parentMessageId,_that.clientMessageId,_that.isPinned,_that.reactions);case _:
   return orElse();
 
 }
@@ -202,10 +206,10 @@ return $default(_that.id,_that.channelId,_that.authorId,_that.webhook,_that.cont
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function(@JsonKey(name: '_id')  String id,  int channelId,  int? authorId,  WebhookAuthorResponse? webhook,  String content,  String type,  List<AttachmentResponse> attachments,  DateTime createdAt,  String? parentMessageId,  String? clientMessageId)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function(@JsonKey(name: '_id')  String id,  int channelId,  int? authorId,  WebhookAuthorResponse? webhook,  String content,  String type,  List<AttachmentResponse> attachments,  DateTime createdAt,  String? parentMessageId,  String? clientMessageId,  bool isPinned,  List<ReactionResponse> reactions)  $default,) {final _that = this;
 switch (_that) {
 case _MessageResponse():
-return $default(_that.id,_that.channelId,_that.authorId,_that.webhook,_that.content,_that.type,_that.attachments,_that.createdAt,_that.parentMessageId,_that.clientMessageId);case _:
+return $default(_that.id,_that.channelId,_that.authorId,_that.webhook,_that.content,_that.type,_that.attachments,_that.createdAt,_that.parentMessageId,_that.clientMessageId,_that.isPinned,_that.reactions);case _:
   throw StateError('Unexpected subclass');
 
 }
@@ -222,10 +226,10 @@ return $default(_that.id,_that.channelId,_that.authorId,_that.webhook,_that.cont
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function(@JsonKey(name: '_id')  String id,  int channelId,  int? authorId,  WebhookAuthorResponse? webhook,  String content,  String type,  List<AttachmentResponse> attachments,  DateTime createdAt,  String? parentMessageId,  String? clientMessageId)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function(@JsonKey(name: '_id')  String id,  int channelId,  int? authorId,  WebhookAuthorResponse? webhook,  String content,  String type,  List<AttachmentResponse> attachments,  DateTime createdAt,  String? parentMessageId,  String? clientMessageId,  bool isPinned,  List<ReactionResponse> reactions)?  $default,) {final _that = this;
 switch (_that) {
 case _MessageResponse() when $default != null:
-return $default(_that.id,_that.channelId,_that.authorId,_that.webhook,_that.content,_that.type,_that.attachments,_that.createdAt,_that.parentMessageId,_that.clientMessageId);case _:
+return $default(_that.id,_that.channelId,_that.authorId,_that.webhook,_that.content,_that.type,_that.attachments,_that.createdAt,_that.parentMessageId,_that.clientMessageId,_that.isPinned,_that.reactions);case _:
   return null;
 
 }
@@ -237,7 +241,7 @@ return $default(_that.id,_that.channelId,_that.authorId,_that.webhook,_that.cont
 
 @JsonSerializable(checked: true)
 class _MessageResponse extends MessageResponse {
-  const _MessageResponse({@JsonKey(name: '_id') required this.id, required this.channelId, this.authorId, this.webhook, this.content = '', this.type = 'TEXT', final  List<AttachmentResponse> attachments = const [], required this.createdAt, this.parentMessageId, this.clientMessageId}): _attachments = attachments,super._();
+  const _MessageResponse({@JsonKey(name: '_id') required this.id, required this.channelId, this.authorId, this.webhook, this.content = '', this.type = 'TEXT', final  List<AttachmentResponse> attachments = const [], required this.createdAt, this.parentMessageId, this.clientMessageId, this.isPinned = false, final  List<ReactionResponse> reactions = const []}): _attachments = attachments,_reactions = reactions,super._();
   factory _MessageResponse.fromJson(Map<String, dynamic> json) => _$MessageResponseFromJson(json);
 
 /// MongoDB ObjectId.
@@ -264,6 +268,17 @@ class _MessageResponse extends MessageResponse {
 @override final  String? parentMessageId;
 /// 보낸 쪽이 붙인 멱등성 키. 내가 보낸 메시지를 맞춰 볼 때 쓴다.
 @override final  String? clientMessageId;
+/// 채널에 고정된 메시지인지.
+@override@JsonKey() final  bool isPinned;
+/// 이모지 반응. 이모지마다 하나씩이다.
+ final  List<ReactionResponse> _reactions;
+/// 이모지 반응. 이모지마다 하나씩이다.
+@override@JsonKey() List<ReactionResponse> get reactions {
+  if (_reactions is EqualUnmodifiableListView) return _reactions;
+  // ignore: implicit_dynamic_type
+  return EqualUnmodifiableListView(_reactions);
+}
+
 
 /// Create a copy of MessageResponse
 /// with the given fields replaced by the non-null parameter values.
@@ -278,16 +293,16 @@ Map<String, dynamic> toJson() {
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is _MessageResponse&&(identical(other.id, id) || other.id == id)&&(identical(other.channelId, channelId) || other.channelId == channelId)&&(identical(other.authorId, authorId) || other.authorId == authorId)&&(identical(other.webhook, webhook) || other.webhook == webhook)&&(identical(other.content, content) || other.content == content)&&(identical(other.type, type) || other.type == type)&&const DeepCollectionEquality().equals(other._attachments, _attachments)&&(identical(other.createdAt, createdAt) || other.createdAt == createdAt)&&(identical(other.parentMessageId, parentMessageId) || other.parentMessageId == parentMessageId)&&(identical(other.clientMessageId, clientMessageId) || other.clientMessageId == clientMessageId));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is _MessageResponse&&(identical(other.id, id) || other.id == id)&&(identical(other.channelId, channelId) || other.channelId == channelId)&&(identical(other.authorId, authorId) || other.authorId == authorId)&&(identical(other.webhook, webhook) || other.webhook == webhook)&&(identical(other.content, content) || other.content == content)&&(identical(other.type, type) || other.type == type)&&const DeepCollectionEquality().equals(other._attachments, _attachments)&&(identical(other.createdAt, createdAt) || other.createdAt == createdAt)&&(identical(other.parentMessageId, parentMessageId) || other.parentMessageId == parentMessageId)&&(identical(other.clientMessageId, clientMessageId) || other.clientMessageId == clientMessageId)&&(identical(other.isPinned, isPinned) || other.isPinned == isPinned)&&const DeepCollectionEquality().equals(other._reactions, _reactions));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hash(runtimeType,id,channelId,authorId,webhook,content,type,const DeepCollectionEquality().hash(_attachments),createdAt,parentMessageId,clientMessageId);
+int get hashCode => Object.hash(runtimeType,id,channelId,authorId,webhook,content,type,const DeepCollectionEquality().hash(_attachments),createdAt,parentMessageId,clientMessageId,isPinned,const DeepCollectionEquality().hash(_reactions));
 
 @override
 String toString() {
-  return 'MessageResponse(id: $id, channelId: $channelId, authorId: $authorId, webhook: $webhook, content: $content, type: $type, attachments: $attachments, createdAt: $createdAt, parentMessageId: $parentMessageId, clientMessageId: $clientMessageId)';
+  return 'MessageResponse(id: $id, channelId: $channelId, authorId: $authorId, webhook: $webhook, content: $content, type: $type, attachments: $attachments, createdAt: $createdAt, parentMessageId: $parentMessageId, clientMessageId: $clientMessageId, isPinned: $isPinned, reactions: $reactions)';
 }
 
 
@@ -298,7 +313,7 @@ abstract mixin class _$MessageResponseCopyWith<$Res> implements $MessageResponse
   factory _$MessageResponseCopyWith(_MessageResponse value, $Res Function(_MessageResponse) _then) = __$MessageResponseCopyWithImpl;
 @override @useResult
 $Res call({
-@JsonKey(name: '_id') String id, int channelId, int? authorId, WebhookAuthorResponse? webhook, String content, String type, List<AttachmentResponse> attachments, DateTime createdAt, String? parentMessageId, String? clientMessageId
+@JsonKey(name: '_id') String id, int channelId, int? authorId, WebhookAuthorResponse? webhook, String content, String type, List<AttachmentResponse> attachments, DateTime createdAt, String? parentMessageId, String? clientMessageId, bool isPinned, List<ReactionResponse> reactions
 });
 
 
@@ -315,7 +330,7 @@ class __$MessageResponseCopyWithImpl<$Res>
 
 /// Create a copy of MessageResponse
 /// with the given fields replaced by the non-null parameter values.
-@override @pragma('vm:prefer-inline') $Res call({Object? id = null,Object? channelId = null,Object? authorId = freezed,Object? webhook = freezed,Object? content = null,Object? type = null,Object? attachments = null,Object? createdAt = null,Object? parentMessageId = freezed,Object? clientMessageId = freezed,}) {
+@override @pragma('vm:prefer-inline') $Res call({Object? id = null,Object? channelId = null,Object? authorId = freezed,Object? webhook = freezed,Object? content = null,Object? type = null,Object? attachments = null,Object? createdAt = null,Object? parentMessageId = freezed,Object? clientMessageId = freezed,Object? isPinned = null,Object? reactions = null,}) {
   return _then(_MessageResponse(
 id: null == id ? _self.id : id // ignore: cast_nullable_to_non_nullable
 as String,channelId: null == channelId ? _self.channelId : channelId // ignore: cast_nullable_to_non_nullable
@@ -327,7 +342,9 @@ as String,attachments: null == attachments ? _self._attachments : attachments //
 as List<AttachmentResponse>,createdAt: null == createdAt ? _self.createdAt : createdAt // ignore: cast_nullable_to_non_nullable
 as DateTime,parentMessageId: freezed == parentMessageId ? _self.parentMessageId : parentMessageId // ignore: cast_nullable_to_non_nullable
 as String?,clientMessageId: freezed == clientMessageId ? _self.clientMessageId : clientMessageId // ignore: cast_nullable_to_non_nullable
-as String?,
+as String?,isPinned: null == isPinned ? _self.isPinned : isPinned // ignore: cast_nullable_to_non_nullable
+as bool,reactions: null == reactions ? _self._reactions : reactions // ignore: cast_nullable_to_non_nullable
+as List<ReactionResponse>,
   ));
 }
 

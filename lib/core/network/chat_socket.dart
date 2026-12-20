@@ -58,6 +58,10 @@ class ChatSocket {
     'message',
     'message:edited',
     'message:deleted',
+    'message:reaction:added',
+    'message:reaction:removed',
+    'message:pinned',
+    'message:unpinned',
   ];
 
   final _events = StreamController<SocketEvent>.broadcast();

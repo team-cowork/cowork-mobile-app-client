@@ -4,6 +4,7 @@ import 'package:dio/dio.dart';
 
 import '../../../../core/network/dio_client.dart';
 import '../../../auth/data/auth_repository.dart';
+import '../model/requests/add_reaction_request.dart';
 import '../model/requests/edit_message_request.dart';
 import '../model/requests/read_channel_request.dart';
 import '../model/requests/send_message_request.dart';
@@ -227,6 +228,40 @@ class MessageRepository {
   /// 메시지를 지운다. 지운 사실은 소켓 `message:deleted` 로도 온다.
   Future<void> deleteMessage(int channelId, String messageId) =>
       _chat.delete<String>('/chat/channels/$channelId/messages/$messageId');
+
+  /// [messageId] 메시지에 [emoji] 로 반응한다. 이미 그 이모지로 반응했으면 서버가
+  /// 무시한다. 바뀐 수는 소켓 `message:reaction:added` 로 온다.
+  Future<void> addReaction(int channelId, String messageId, String emoji) =>
+      _chat.post<String>(
+        '/chat/channels/$channelId/messages/$messageId/reactions',
+        data: AddReactionRequest(emoji: emoji).toJson(),
+      );
+
+  /// [messageId] 메시지에서 내 [emoji] 반응을 뗀다. 반응한 적이 없으면 서버가 무시한다.
+  /// 바뀐 수는 소켓 `message:reaction:removed` 로 온다.
+  Future<void> removeReaction(int channelId, String messageId, String emoji) =>
+      _chat.delete<String>(
+        '/chat/channels/$channelId/messages/$messageId/reactions/'
+        '${Uri.encodeComponent(emoji)}',
+      );
+
+  /// [messageId] 메시지를 채널에 고정한다. 이미 고정됐으면 400. 소켓 `message:pinned`
+  /// 로도 온다.
+  Future<void> pinMessage(int channelId, String messageId) =>
+      _chat.post<String>('/chat/channels/$channelId/pins/$messageId');
+
+  /// [messageId] 메시지 고정을 푼다. 고정되지 않았으면 400. 소켓 `message:unpinned`
+  /// 로도 온다.
+  Future<void> unpinMessage(int channelId, String messageId) =>
+      _chat.delete<String>('/chat/channels/$channelId/pins/$messageId');
+
+  /// 채널에 고정된 메시지를 최신순으로. 서버가 100개까지만 준다.
+  Future<List<MessageResponse>> fetchPinnedMessages(int channelId) async => [
+    for (final json in unwrapListPayload(
+      (await _chat.get<String>('/chat/channels/$channelId/pins')).data ?? '',
+    ))
+      MessageResponse.fromJson(json),
+  ];
 
   /// [lastReadMessageId] 까지 읽었다고 알린다.
   Future<void> markRead(int channelId, String lastReadMessageId) =>
