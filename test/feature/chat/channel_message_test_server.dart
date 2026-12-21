@@ -48,7 +48,10 @@ class FakeMessageGateway implements HttpClientAdapter {
     'muted_until': null,
   };
 
-  /// 채널 10 의 스레드. `POST`·`PATCH /channels/10/threads` 가 바꾼다.
+  /// 채널 10 의 확정된 스레드. `PATCH /channels/10/threads` 가 바꾼다.
+  ///
+  /// 서버처럼 `POST` 로 만든 스레드는 확정 전(`PENDING`)이라 여기에 넣지 않는다.
+  /// 확정된 것처럼 보려면 테스트가 직접 넣는다.
   List<Map<String, dynamic>> threads = [];
 
   /// `GET /teams/1/members` 로 읽는 팀 멤버와 역할.
@@ -153,9 +156,13 @@ class FakeMessageGateway implements HttpClientAdapter {
       'GET /channel/channels/10/threads' => _ok({
         'content': _threadPage(uri.queryParameters),
       }),
-      'POST /channel/channels/10/threads' => _ok(
-        _addThread({...bodies[call]!, 'id': 5, 'channelId': 10}),
-      ),
+      'POST /channel/channels/10/threads' => _ok({
+        ...bodies[call]!,
+        'id': 5,
+        'channelId': 10,
+        'isArchived': false,
+        'status': 'PENDING',
+      }),
       'PATCH /channel/channels/10/threads/5' => _ok(
         threads.single..addAll(bodies[call]!),
       ),
@@ -226,11 +233,6 @@ class FakeMessageGateway implements HttpClientAdapter {
     final size = int.tryParse(query['size'] ?? '') ?? threads.length;
     final page = int.tryParse(query['page'] ?? '') ?? 0;
     return threads.skip(page * size).take(size).toList();
-  }
-
-  Map<String, dynamic> _addThread(Map<String, dynamic> thread) {
-    threads = [...threads, thread];
-    return thread;
   }
 
   /// 서버처럼 `before`, `after`, `around` 커서 중 하나로 최신순 한 페이지를 준다.

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:cowork_app/core/utils/async_state.dart';
 import 'package:cowork_app/feature/channel/data/repositories/channel_repository.dart';
 import 'package:cowork_app/feature/chat/data/repositories/message_repository.dart';
@@ -389,5 +391,217 @@ void main() {
     await bloc.close();
 
     expect(socket.joinedChannels, isEmpty);
+  });
+
+  group('스레드 소켓 이벤트', () {
+    Map<String, dynamic> thread({
+      String name = '배포 논의',
+      bool archived = false,
+      String parentMessageId = 'm1',
+      int channelId = 10,
+    }) => {
+      'id': 5,
+      'channelId': channelId,
+      'name': name,
+      'parentMessageId': parentMessageId,
+      'isArchived': archived,
+      'createdBy': 2,
+    };
+
+    Map<String, dynamic> rejected() => {
+      'id': 5,
+      'channelId': 10,
+      'parentMessageId': 'm1',
+    };
+
+    test('다른 사람이 만들거나 바꾼 스레드의 이름·보관 여부를 반영한다', () async {
+      final socket = FakeChatSocket();
+      final bloc = await _loaded(_gateway(), socket);
+      addTearDown(bloc.close);
+      expect(_data(bloc).name, isNull);
+
+      socket.push('thread:created', thread());
+      await pumpEventQueue();
+      expect(_data(bloc).name, '배포 논의');
+
+      socket.push('thread:updated', thread(name: '새 이름', archived: true));
+      await pumpEventQueue();
+      expect(_data(bloc).name, '새 이름');
+      expect(_data(bloc).isArchived, isTrue);
+    });
+
+    test('다른 부모 메시지·다른 채널의 스레드는 반영하지 않는다', () async {
+      final socket = FakeChatSocket();
+      final bloc = await _loaded(_gateway(), socket);
+      addTearDown(bloc.close);
+
+      socket
+        ..push('thread:created', thread(parentMessageId: 'm2'))
+        ..push('thread:created', thread(channelId: 11))
+        ..push('thread:rejected', {...rejected(), 'parentMessageId': 'm2'});
+      await pumpEventQueue();
+
+      expect(_data(bloc).name, isNull);
+    });
+
+    test('만든 스레드는 확정 전에도 이름을 보이고, 확정되면 바꿀 수 있다', () async {
+      final gateway = _gateway();
+      final socket = FakeChatSocket();
+      final bloc = await _loaded(gateway, socket);
+      addTearDown(bloc.close);
+
+      bloc.add(const ThreadEvent.renamed('배포 논의'));
+      await pumpEventQueue();
+      expect(_data(bloc).name, '배포 논의');
+
+      // 확정 전에는 서버가 스레드를 찾지 못하므로 보내지 않고 알린다.
+      bloc.add(const ThreadEvent.archivedChanged(true));
+      await pumpEventQueue();
+      expect(_conversation(bloc).errorMessage, isNotNull);
+      expect(
+        gateway.calls,
+        isNot(contains('PATCH /channel/channels/10/threads/5')),
+      );
+
+      gateway.threads = [thread()];
+      socket.push('thread:created', thread());
+      await pumpEventQueue();
+      bloc.add(const ThreadEvent.archivedChanged(true));
+      await pumpEventQueue();
+
+      expect(gateway.calls, contains('PATCH /channel/channels/10/threads/5'));
+      expect(_data(bloc).isArchived, isTrue);
+      expect(_conversation(bloc).errorMessage, isNull);
+    });
+
+    test('만든 스레드가 거부되면 이름을 거두고 알린다', () async {
+      final socket = FakeChatSocket();
+      final bloc = await _loaded(_gateway(), socket);
+      addTearDown(bloc.close);
+
+      bloc.add(const ThreadEvent.renamed('배포 논의'));
+      await pumpEventQueue();
+      socket.push('thread:rejected', rejected());
+      await pumpEventQueue();
+
+      expect(_data(bloc).name, isNull);
+      expect(_conversation(bloc).errorMessage, '스레드를 만들지 못했어요.');
+    });
+
+    test('만들기 응답보다 거부가 먼저 와도 실패로 본다', () async {
+      final gateway = _gateway();
+      final socket = FakeChatSocket();
+      final bloc = await _loaded(gateway, socket);
+      addTearDown(bloc.close);
+      // 만들기 응답을 붙잡아 두고 그사이 거부가 먼저 오게 한다.
+      final response = Completer<void>();
+      gateway.callGates['POST /channel/channels/10/threads'] = response.future;
+
+      bloc.add(const ThreadEvent.renamed('배포 논의'));
+      await pumpEventQueue();
+      socket.push('thread:rejected', rejected());
+      await pumpEventQueue();
+      response.complete();
+      await bloc.stream.firstWhere(
+        (s) =>
+            s is AsyncSuccess<ThreadConversation> &&
+            s.data.errorMessage != null,
+      );
+
+      // 기다리다 다시 읽어서가 아니라 먼저 온 거부로 알았다.
+      expect(
+        gateway.calls,
+        isNot(contains(startsWith('GET /channel/channels/10/threads'))),
+      );
+      expect(_data(bloc).name, isNull);
+      expect(_conversation(bloc).errorMessage, '스레드를 만들지 못했어요.');
+    });
+
+    test('만들기 응답보다 확정이 먼저 와도 확정된 것으로 본다', () async {
+      final gateway = _gateway();
+      final socket = FakeChatSocket();
+      final bloc = await _loaded(
+        gateway,
+        socket,
+        confirmTimeout: const Duration(milliseconds: 10),
+      );
+      addTearDown(bloc.close);
+      final response = Completer<void>();
+      gateway.callGates['POST /channel/channels/10/threads'] = response.future;
+
+      bloc.add(const ThreadEvent.renamed('배포 논의'));
+      await pumpEventQueue();
+      socket.push('thread:created', thread());
+      await pumpEventQueue();
+      response.complete();
+      await pumpEventQueue();
+      await Future<void>.delayed(const Duration(milliseconds: 30));
+      await pumpEventQueue();
+
+      // 기다리지 않으므로 시간이 지나도 다시 읽지 않는다.
+      expect(
+        gateway.calls,
+        isNot(contains('GET /channel/channels/10/threads')),
+      );
+      expect(_data(bloc).name, '배포 논의');
+      expect(_conversation(bloc).errorMessage, isNull);
+    });
+
+    test('만든 스레드가 확정되지 않으면 다시 읽고, 있으면 그대로 둔다', () async {
+      final gateway = _gateway();
+      final bloc = await _loaded(
+        gateway,
+        FakeChatSocket(),
+        confirmTimeout: const Duration(milliseconds: 10),
+      );
+      addTearDown(bloc.close);
+
+      bloc.add(const ThreadEvent.renamed('배포 논의'));
+      await pumpEventQueue();
+      gateway.threads = [thread()];
+      await Future<void>.delayed(const Duration(milliseconds: 30));
+      await pumpEventQueue();
+
+      expect(
+        gateway.calls,
+        contains(startsWith('GET /channel/channels/10/threads')),
+      );
+      expect(_data(bloc).name, '배포 논의');
+      expect(_conversation(bloc).errorMessage, isNull);
+    });
+
+    test('만든 스레드가 확정되지 않고 다시 읽어도 없으면 이름을 거두고 알린다', () async {
+      final bloc = await _loaded(
+        _gateway(),
+        FakeChatSocket(),
+        confirmTimeout: const Duration(milliseconds: 10),
+      );
+      addTearDown(bloc.close);
+
+      bloc.add(const ThreadEvent.renamed('배포 논의'));
+      await bloc.stream.firstWhere(
+        (s) =>
+            s is AsyncSuccess<ThreadConversation> &&
+            s.data.errorMessage != null,
+      );
+
+      expect(_data(bloc).name, isNull);
+      expect(_conversation(bloc).errorMessage, '스레드를 만들지 못했어요.');
+    });
+
+    test('소켓이 끊김 복구 없이 다시 붙으면 스레드 이름도 다시 읽는다', () async {
+      final gateway = _gateway();
+      final socket = FakeChatSocket();
+      final bloc = await _loaded(gateway, socket);
+      addTearDown(bloc.close);
+      gateway.threads = [thread(name: '끊긴 사이 붙인 이름')];
+
+      socket.reconnect();
+      await bloc.stream.firstWhere(
+        (s) =>
+            s is AsyncSuccess<ThreadConversation> &&
+            s.data.thread.name == '끊긴 사이 붙인 이름',
+      );
+    });
   });
 }

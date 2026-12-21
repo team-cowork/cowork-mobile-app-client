@@ -32,6 +32,11 @@ part 'thread_state.dart';
 /// 돌아오므로, 저장된 답글이 소켓으로 와야 목록에 나타난다. 그 답글이
 /// [confirmTimeout] 안에 오지 않거나 소켓이 끊김 복구 없이 다시 붙으면 답글을 다시 읽어
 /// 맞춘다.
+///
+/// 스레드 이름·보관 여부도 소켓(`thread:*`)으로 받아 바꾼다. 이름을 붙여 스레드를 만들면
+/// 서버는 부모 메시지를 확인한 뒤에 확정(`thread:created`)하거나 거부(`thread:rejected`)
+/// 한다. 확정되기 전에는 이름을 먼저 보이고, 거부되거나 [confirmTimeout] 안에 확정되지
+/// 않으면 이름을 거두고 알린다.
 class ThreadBloc extends Bloc<ThreadEvent, ThreadState> {
   ThreadBloc({
     required this.channelId,
@@ -53,6 +58,7 @@ class ThreadBloc extends Bloc<ThreadEvent, ThreadState> {
     on<_ThreadSocketEventReceived>(_onSocketEvent);
     on<_ThreadAuthorsResolved>(_onAuthorsResolved);
     on<_ThreadConfirmTimedOut>(_onConfirmTimedOut);
+    on<_ThreadCreateTimedOut>(_onCreateTimedOut);
     on<_ThreadResynced>(_onResynced);
 
     _socketEvents = _socket.events
@@ -90,6 +96,19 @@ class ThreadBloc extends Bloc<ThreadEvent, ThreadState> {
   /// 이미 있는 스레드를 모르고 새로 만들면 서버가 부모 메시지 하나에 스레드 하나만
   /// 허용해서 실패한다.
   bool _threadKnown = false;
+
+  /// 만들기를 요청하고 확정을 기다리는 스레드 id. 확정 전에는 [_thread] 에 이 스레드가
+  /// 들어 있지만 서버가 아직 찾지 못해 바꿀 수 없다.
+  int? _creatingThreadId;
+
+  /// 만들기 응답보다 먼저 거부가 온 스레드 id.
+  int? _rejectedThreadId;
+
+  /// [_creatingThreadId] 의 확정 확인 타이머.
+  Timer? _createTimer;
+
+  /// 소켓 이벤트를 반영하다 생긴, 화면에 한 번 알릴 사유.
+  String? _socketError;
 
   /// 부모 메시지. 불러오기에 성공하면 채워진다.
   MessageResponse? _root;
@@ -159,7 +178,8 @@ class ThreadBloc extends Bloc<ThreadEvent, ThreadState> {
       _apply(change);
     }
     _pending.clear();
-    _emit(emit);
+    _emit(emit, error: _socketError);
+    _socketError = null;
   }
 
   /// 이 스레드의 이름·보관 정보. 못 읽어도 답글은 보이도록 null 로 두되, 못 읽은 것과
@@ -180,6 +200,10 @@ class ThreadBloc extends Bloc<ThreadEvent, ThreadState> {
   Future<void> _onRename(ThreadRenamed event, Emitter<ThreadState> emit) async {
     final name = event.name.trim();
     if (_root == null || name.isEmpty) return;
+    if (_creatingThreadId != null) {
+      _emit(emit, error: _creatingMessage);
+      return;
+    }
     try {
       // 스레드를 읽지 못했던 채로는 새로 만들지 않는다. 이미 있으면 만들기가 실패한다.
       if (!_threadKnown) {
@@ -190,16 +214,27 @@ class ThreadBloc extends Bloc<ThreadEvent, ThreadState> {
         _threadKnown = true;
       }
       final before = _thread;
-      _thread = before == null
-          ? await _channelRepository.createThread(
-              channelId,
-              CreateThreadRequest(name: name, parentMessageId: parentMessageId),
-            )
-          : await _channelRepository.updateThread(
-              channelId,
-              before.id,
-              UpdateThreadRequest(name: name),
-            );
+      if (before == null) {
+        final created = await _channelRepository.createThread(
+          channelId,
+          CreateThreadRequest(name: name, parentMessageId: parentMessageId),
+        );
+        // 응답보다 소켓이 먼저 왔을 수 있다.
+        if (_rejectedThreadId == created.id) {
+          _emit(emit, error: _rejectedMessage);
+          return;
+        }
+        if (_thread?.id != created.id) {
+          _thread = created;
+          _waitForCreated(created.id);
+        }
+      } else {
+        _thread = await _channelRepository.updateThread(
+          channelId,
+          before.id,
+          UpdateThreadRequest(name: name),
+        );
+      }
       _emit(emit);
     } catch (e, s) {
       Logger.e('스레드 이름 변경 실패', tag: 'Chat', error: e, stackTrace: s);
@@ -213,6 +248,10 @@ class ThreadBloc extends Bloc<ThreadEvent, ThreadState> {
   ) async {
     final thread = _thread;
     if (_root == null || thread == null) return;
+    if (_creatingThreadId != null) {
+      _emit(emit, error: _creatingMessage);
+      return;
+    }
     try {
       _thread = await _channelRepository.updateThread(
         channelId,
@@ -268,7 +307,25 @@ class ThreadBloc extends Bloc<ThreadEvent, ThreadState> {
       _pending.add(event.event);
       return;
     }
-    if (_apply(event.event)) _emit(emit);
+    if (_apply(event.event)) _emit(emit, error: _socketError);
+    _socketError = null;
+  }
+
+  /// 만든 스레드가 기다린 시간 안에 확정되지 않았다. 스레드를 다시 읽어 보고, 없으면
+  /// 만들지 못한 것으로 보고 이름을 거둔다.
+  Future<void> _onCreateTimedOut(
+    _ThreadCreateTimedOut event,
+    Emitter<ThreadState> emit,
+  ) async {
+    if (_creatingThreadId != event.threadId) return;
+    final lookup = await _lookUpThread();
+    // 다시 읽는 사이 소켓으로 확정이나 거부가 왔다.
+    if (_creatingThreadId != event.threadId) return;
+    _creatingThreadId = null;
+    _createTimer = null;
+    _thread = lookup.thread;
+    _threadKnown = lookup.known;
+    _emit(emit, error: lookup.thread == null ? _rejectedMessage : null);
   }
 
   /// 보낸 답글이 소켓으로 오지 않았다. 답글을 다시 읽어 보고, 그래도 없으면 저장되지
@@ -297,11 +354,21 @@ class ThreadBloc extends Bloc<ThreadEvent, ThreadState> {
     Emitter<ThreadState> emit,
   ) async {
     if (_root == null) return;
+    final lookup = _lookUpThread();
     try {
       await _syncReplies();
     } catch (e, s) {
       Logger.e('재연결 후 답글 동기화 실패', tag: 'Chat', error: e, stackTrace: s);
       return;
+    }
+    // 끊긴 사이 바뀐 이름·보관 여부를 맞춘다. 확정을 기다리는 스레드는 아직 목록에 없을
+    // 수 있어, 찾았을 때만 확정으로 본다.
+    final (:thread, :known) = await lookup;
+    if (thread != null) {
+      _settle(thread);
+    } else if (known && _creatingThreadId == null) {
+      _thread = null;
+      _threadKnown = true;
     }
     _emit(emit);
   }
@@ -356,6 +423,30 @@ class ThreadBloc extends Bloc<ThreadEvent, ThreadState> {
       case ChannelAccessLost():
         // 채널 화면이 사유를 알리고 위에 열린 스레드까지 걷는다.
         return false;
+      case ThreadChanged(:final thread):
+        if (thread.channelId != channelId ||
+            thread.parentMessageId != parentMessageId) {
+          return false;
+        }
+        final before = _thread;
+        _settle(thread);
+        return before != thread;
+      case ThreadRejected(:final id, :final channelId, :final parentMessageId):
+        if (channelId != this.channelId ||
+            parentMessageId != this.parentMessageId) {
+          return false;
+        }
+        _rejectedThreadId = id;
+        if (_thread?.id != id) return false;
+        if (_creatingThreadId == id) {
+          _creatingThreadId = null;
+          _createTimer?.cancel();
+          _createTimer = null;
+          _socketError = _rejectedMessage;
+        }
+        _thread = null;
+        _threadKnown = true;
+        return true;
       case ReactionChanged(:final channelId) || PinChanged(:final channelId)
           when channelId != this.channelId:
         return false;
@@ -374,6 +465,28 @@ class ThreadBloc extends Bloc<ThreadEvent, ThreadState> {
               : message.copyWith(isPinned: pinned),
         );
     }
+  }
+
+  /// 서버가 확정한 [thread] 로 바꾼다. 만들고 기다리던 스레드면 기다림을 끝낸다.
+  void _settle(ThreadResponse thread) {
+    if (_creatingThreadId == thread.id) {
+      _creatingThreadId = null;
+      _createTimer?.cancel();
+      _createTimer = null;
+    }
+    _thread = thread;
+    _threadKnown = true;
+  }
+
+  /// 만든 스레드 [threadId] 가 확정되기를 기다린다.
+  void _waitForCreated(int threadId) {
+    _creatingThreadId = threadId;
+    _createTimer?.cancel();
+    if (isClosed) return;
+    _createTimer = Timer(
+      confirmTimeout,
+      () => add(_ThreadCreateTimedOut(threadId)),
+    );
   }
 
   /// 부모 메시지나 답글 중 [messageId] 를 [change] 로 바꾼다. 바뀐 게 있으면 true.
@@ -492,6 +605,10 @@ class ThreadBloc extends Bloc<ThreadEvent, ThreadState> {
   bool _hasReply(String clientMessageId) =>
       _replies.any((reply) => reply.clientMessageId == clientMessageId);
 
+  static const _creatingMessage = '스레드를 만드는 중이에요. 잠시 뒤 다시 해 주세요.';
+
+  static const _rejectedMessage = '스레드를 만들지 못했어요.';
+
   static String _reasonOf(String fallback, Object error) =>
       failureMessageOf(error) ?? fallback;
 
@@ -502,6 +619,7 @@ class ThreadBloc extends Bloc<ThreadEvent, ThreadState> {
       timer.cancel();
     }
     _confirmTimers.clear();
+    _createTimer?.cancel();
     await _socketEvents.cancel();
     await _reconnects.cancel();
     return super.close();
