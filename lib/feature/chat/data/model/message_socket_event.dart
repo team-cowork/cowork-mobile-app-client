@@ -21,6 +21,10 @@ sealed class MessageSocketEvent {
       'message:deleted' when data['messageId'] is String => MessageDeleted(
         data['messageId'] as String,
       ),
+      'message:reaction:added' => _reaction(data, added: true),
+      'message:reaction:removed' => _reaction(data, added: false),
+      'message:pinned' => _pin(data, pinned: true),
+      'message:unpinned' => _pin(data, pinned: false),
       'channel:deleted' when data['channelId'] is int => ChannelAccessLost(
         channelId: data['channelId'] as int,
         reason: ChannelAccessLostReason.deleted,
@@ -45,6 +49,37 @@ sealed class MessageSocketEvent {
       return null;
     }
   }
+
+  static ReactionChanged? _reaction(
+    Map<String, dynamic> data, {
+    required bool added,
+  }) => switch (data) {
+    {
+      'messageId': final String messageId,
+      'channelId': final int channelId,
+      'emoji': final String emoji,
+      'userId': final int userId,
+      'count': final int count,
+    } =>
+      ReactionChanged(
+        messageId: messageId,
+        channelId: channelId,
+        emoji: emoji,
+        userId: userId,
+        count: count,
+        added: added,
+      ),
+    _ => null,
+  };
+
+  static PinChanged? _pin(
+    Map<String, dynamic> data, {
+    required bool pinned,
+  }) => switch (data) {
+    {'messageId': final String messageId, 'channelId': final int channelId} =>
+      PinChanged(messageId: messageId, channelId: channelId, pinned: pinned),
+    _ => null,
+  };
 }
 
 /// 새 메시지가 저장됐다. (`message`)
@@ -69,6 +104,48 @@ final class MessageDeleted extends MessageSocketEvent {
   const MessageDeleted(this.messageId);
 
   final String messageId;
+}
+
+/// 누군가 메시지에 반응을 달거나 뗐다. (`message:reaction:added` /
+/// `message:reaction:removed`)
+///
+/// 채널 방(`chat:{channelId}`)으로 온다. 여러 채널 방에 들어가 있을 수 있어
+/// [channelId] 로 거른다. [count] 는 바뀐 뒤 그 이모지의 전체 반응 수다.
+final class ReactionChanged extends MessageSocketEvent {
+  const ReactionChanged({
+    required this.messageId,
+    required this.channelId,
+    required this.emoji,
+    required this.userId,
+    required this.count,
+    required this.added,
+  });
+
+  final String messageId;
+  final int channelId;
+  final String emoji;
+
+  /// 반응을 달거나 뗀 사람.
+  final int userId;
+  final int count;
+
+  /// 달았으면 true, 뗐으면 false.
+  final bool added;
+}
+
+/// 메시지를 고정하거나 풀었다. (`message:pinned` / `message:unpinned`)
+///
+/// 채널 방으로 오고, [channelId] 로 거른다.
+final class PinChanged extends MessageSocketEvent {
+  const PinChanged({
+    required this.messageId,
+    required this.channelId,
+    required this.pinned,
+  });
+
+  final String messageId;
+  final int channelId;
+  final bool pinned;
 }
 
 enum ChannelAccessLostReason { deleted, revoked, leftTeam }

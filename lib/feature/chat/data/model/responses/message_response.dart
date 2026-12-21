@@ -2,6 +2,7 @@ import 'package:freezed_annotation/freezed_annotation.dart';
 
 import '../message_type.dart';
 import 'attachment_response.dart';
+import 'reaction_response.dart';
 import 'webhook_author_response.dart';
 
 part 'message_response.freezed.dart';
@@ -40,6 +41,12 @@ abstract class MessageResponse with _$MessageResponse {
 
     /// 보낸 쪽이 붙인 멱등성 키. 내가 보낸 메시지를 맞춰 볼 때 쓴다.
     String? clientMessageId,
+
+    /// 채널에 고정된 메시지인지.
+    @Default(false) bool isPinned,
+
+    /// 이모지 반응. 이모지마다 하나씩이다.
+    @Default([]) List<ReactionResponse> reactions,
   }) = _MessageResponse;
 
   factory MessageResponse.fromJson(Map<String, dynamic> json) =>

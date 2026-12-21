@@ -50,6 +50,7 @@ class ChatSocket {
     'channel:updated',
     'channel:deleted',
     'channel:access:revoked',
+    'channel:unread:updated',
     'team:access:revoked',
     'project:created',
     'project:updated',
@@ -57,6 +58,10 @@ class ChatSocket {
     'message',
     'message:edited',
     'message:deleted',
+    'message:reaction:added',
+    'message:reaction:removed',
+    'message:pinned',
+    'message:unpinned',
     'typing',
   ];
 
