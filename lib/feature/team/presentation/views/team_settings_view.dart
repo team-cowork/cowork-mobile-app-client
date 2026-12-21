@@ -95,6 +95,18 @@ class TeamSettingsView extends StatelessWidget {
                         _TeamInfo(settings: settings),
                         if (settings.canManage)
                           _profileSection(context, settings),
+                        // 설치·해제 권한(`manage_github`)은 GitHub 화면에서 서버가 확인한다.
+                        SettingsSection(
+                          title: '연동',
+                          children: [
+                            SettingsTile(
+                              label: 'GitHub',
+                              trailing: _chevron,
+                              onTap: () =>
+                                  context.push('/teams/$teamId/github'),
+                            ),
+                          ],
+                        ),
                         if (settings.canDelete)
                           SettingsSection(
                             title: '위험 구역',

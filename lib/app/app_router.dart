@@ -19,6 +19,7 @@ import '../feature/notifications/presentation/views/notifications_view.dart';
 import '../feature/profile/presentation/views/edit_profile_view.dart';
 import '../feature/search/presentation/views/search_view.dart';
 import '../feature/setting/presentation/views/settings_view.dart';
+import '../feature/team/presentation/views/team_github_view.dart';
 import '../feature/team/presentation/views/team_invite_view.dart';
 import '../feature/team/presentation/views/team_settings_view.dart';
 import 'auth_gate.dart';
@@ -147,6 +148,13 @@ final GoRouter appRouter = GoRouter(
       redirect: (context, state) => _teamIdPathOf(state) == null ? '/' : null,
       builder: (context, state) =>
           TeamInviteView(teamId: _teamIdPathOf(state)!),
+    ),
+    // 팀 설정 `GitHub`. id 가 숫자가 아니면 홈으로 보낸다.
+    GoRoute(
+      path: '/teams/:teamId/github',
+      redirect: (context, state) => _teamIdPathOf(state) == null ? '/' : null,
+      builder: (context, state) =>
+          TeamGithubView(teamId: _teamIdPathOf(state)!),
     ),
   ],
 );
