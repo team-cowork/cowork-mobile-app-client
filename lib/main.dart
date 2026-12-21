@@ -21,6 +21,7 @@ import 'package:cowork_app/feature/notifications/data/repositories/push_message_
 import 'package:cowork_app/feature/profile/data/repositories/github_repository.dart';
 import 'package:cowork_app/feature/issues/data/repositories/issue_repository.dart';
 import 'package:cowork_app/feature/profile/data/repositories/profile_repository.dart';
+import 'package:cowork_app/feature/pulls/data/repositories/pull_request_repository.dart';
 import 'package:cowork_app/feature/project/data/repositories/project_repository.dart';
 import 'package:cowork_app/feature/search/data/repositories/recent_search_repository.dart';
 import 'package:cowork_app/feature/search/data/repositories/search_repository.dart';
@@ -127,6 +128,10 @@ class CoworkApp extends StatelessWidget {
         ),
         RepositoryProvider(
           create: (context) => IssueRepository(context.read<AuthRepository>()),
+        ),
+        RepositoryProvider(
+          create: (context) =>
+              PullRequestRepository(context.read<AuthRepository>()),
         ),
         RepositoryProvider(
           create: (context) => PushRepository(context.read<AuthRepository>()),
