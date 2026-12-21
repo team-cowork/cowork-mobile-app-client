@@ -15,7 +15,8 @@ T _$identity<T>(T value) => value;
 /// @nodoc
 mixin _$ProjectResponse {
 
- int get id; String get name;
+ int get id; String get name;/// 프로젝트가 속한 팀. 저장소 연결 화면이 팀 GitHub App 설치와 채널 목록에 쓴다.
+ int? get teamId;
 /// Create a copy of ProjectResponse
 /// with the given fields replaced by the non-null parameter values.
 @JsonKey(includeFromJson: false, includeToJson: false)
@@ -28,16 +29,16 @@ $ProjectResponseCopyWith<ProjectResponse> get copyWith => _$ProjectResponseCopyW
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is ProjectResponse&&(identical(other.id, id) || other.id == id)&&(identical(other.name, name) || other.name == name));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is ProjectResponse&&(identical(other.id, id) || other.id == id)&&(identical(other.name, name) || other.name == name)&&(identical(other.teamId, teamId) || other.teamId == teamId));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hash(runtimeType,id,name);
+int get hashCode => Object.hash(runtimeType,id,name,teamId);
 
 @override
 String toString() {
-  return 'ProjectResponse(id: $id, name: $name)';
+  return 'ProjectResponse(id: $id, name: $name, teamId: $teamId)';
 }
 
 
@@ -48,7 +49,7 @@ abstract mixin class $ProjectResponseCopyWith<$Res>  {
   factory $ProjectResponseCopyWith(ProjectResponse value, $Res Function(ProjectResponse) _then) = _$ProjectResponseCopyWithImpl;
 @useResult
 $Res call({
- int id, String name
+ int id, String name, int? teamId
 });
 
 
@@ -65,11 +66,12 @@ class _$ProjectResponseCopyWithImpl<$Res>
 
 /// Create a copy of ProjectResponse
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? id = null,Object? name = null,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? id = null,Object? name = null,Object? teamId = freezed,}) {
   return _then(_self.copyWith(
 id: null == id ? _self.id : id // ignore: cast_nullable_to_non_nullable
 as int,name: null == name ? _self.name : name // ignore: cast_nullable_to_non_nullable
-as String,
+as String,teamId: freezed == teamId ? _self.teamId : teamId // ignore: cast_nullable_to_non_nullable
+as int?,
   ));
 }
 
@@ -154,10 +156,10 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( int id,  String name)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( int id,  String name,  int? teamId)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _ProjectResponse() when $default != null:
-return $default(_that.id,_that.name);case _:
+return $default(_that.id,_that.name,_that.teamId);case _:
   return orElse();
 
 }
@@ -175,10 +177,10 @@ return $default(_that.id,_that.name);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( int id,  String name)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( int id,  String name,  int? teamId)  $default,) {final _that = this;
 switch (_that) {
 case _ProjectResponse():
-return $default(_that.id,_that.name);case _:
+return $default(_that.id,_that.name,_that.teamId);case _:
   throw StateError('Unexpected subclass');
 
 }
@@ -195,10 +197,10 @@ return $default(_that.id,_that.name);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( int id,  String name)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( int id,  String name,  int? teamId)?  $default,) {final _that = this;
 switch (_that) {
 case _ProjectResponse() when $default != null:
-return $default(_that.id,_that.name);case _:
+return $default(_that.id,_that.name,_that.teamId);case _:
   return null;
 
 }
@@ -210,11 +212,13 @@ return $default(_that.id,_that.name);case _:
 @JsonSerializable()
 
 class _ProjectResponse implements ProjectResponse {
-  const _ProjectResponse({required this.id, this.name = ''});
+  const _ProjectResponse({required this.id, this.name = '', this.teamId});
   factory _ProjectResponse.fromJson(Map<String, dynamic> json) => _$ProjectResponseFromJson(json);
 
 @override final  int id;
 @override@JsonKey() final  String name;
+/// 프로젝트가 속한 팀. 저장소 연결 화면이 팀 GitHub App 설치와 채널 목록에 쓴다.
+@override final  int? teamId;
 
 /// Create a copy of ProjectResponse
 /// with the given fields replaced by the non-null parameter values.
@@ -229,16 +233,16 @@ Map<String, dynamic> toJson() {
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is _ProjectResponse&&(identical(other.id, id) || other.id == id)&&(identical(other.name, name) || other.name == name));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is _ProjectResponse&&(identical(other.id, id) || other.id == id)&&(identical(other.name, name) || other.name == name)&&(identical(other.teamId, teamId) || other.teamId == teamId));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hash(runtimeType,id,name);
+int get hashCode => Object.hash(runtimeType,id,name,teamId);
 
 @override
 String toString() {
-  return 'ProjectResponse(id: $id, name: $name)';
+  return 'ProjectResponse(id: $id, name: $name, teamId: $teamId)';
 }
 
 
@@ -249,7 +253,7 @@ abstract mixin class _$ProjectResponseCopyWith<$Res> implements $ProjectResponse
   factory _$ProjectResponseCopyWith(_ProjectResponse value, $Res Function(_ProjectResponse) _then) = __$ProjectResponseCopyWithImpl;
 @override @useResult
 $Res call({
- int id, String name
+ int id, String name, int? teamId
 });
 
 
@@ -266,11 +270,12 @@ class __$ProjectResponseCopyWithImpl<$Res>
 
 /// Create a copy of ProjectResponse
 /// with the given fields replaced by the non-null parameter values.
-@override @pragma('vm:prefer-inline') $Res call({Object? id = null,Object? name = null,}) {
+@override @pragma('vm:prefer-inline') $Res call({Object? id = null,Object? name = null,Object? teamId = freezed,}) {
   return _then(_ProjectResponse(
 id: null == id ? _self.id : id // ignore: cast_nullable_to_non_nullable
 as int,name: null == name ? _self.name : name // ignore: cast_nullable_to_non_nullable
-as String,
+as String,teamId: freezed == teamId ? _self.teamId : teamId // ignore: cast_nullable_to_non_nullable
+as int?,
   ));
 }
 

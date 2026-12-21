@@ -19,6 +19,7 @@ import 'package:cowork_app/feature/notifications/data/push_messages.dart';
 import 'package:cowork_app/feature/notifications/data/repositories/notification_repository.dart';
 import 'package:cowork_app/feature/notifications/data/repositories/push_message_repository.dart';
 import 'package:cowork_app/feature/profile/data/repositories/github_repository.dart';
+import 'package:cowork_app/feature/issues/data/repositories/github_repo_repository.dart';
 import 'package:cowork_app/feature/issues/data/repositories/issue_repository.dart';
 import 'package:cowork_app/feature/profile/data/repositories/profile_repository.dart';
 import 'package:cowork_app/feature/project/data/repositories/project_repository.dart';
@@ -27,6 +28,7 @@ import 'package:cowork_app/feature/search/data/repositories/search_repository.da
 import 'package:cowork_app/feature/search/presentation/widgets/clear_recent_search_on_logout.dart';
 import 'package:cowork_app/feature/setting/data/preference_repository.dart';
 import 'package:cowork_app/feature/setting/data/push_repository.dart';
+import 'package:cowork_app/feature/team/data/repositories/team_github_repository.dart';
 import 'package:cowork_app/feature/team/data/repositories/team_repository.dart';
 import 'package:cowork_design_system/design_system.dart';
 import 'package:firebase_core/firebase_core.dart';
@@ -127,6 +129,14 @@ class CoworkApp extends StatelessWidget {
         ),
         RepositoryProvider(
           create: (context) => IssueRepository(context.read<AuthRepository>()),
+        ),
+        RepositoryProvider(
+          create: (context) =>
+              GithubRepoRepository(context.read<AuthRepository>()),
+        ),
+        RepositoryProvider(
+          create: (context) =>
+              TeamGithubRepository(context.read<AuthRepository>()),
         ),
         RepositoryProvider(
           create: (context) => PushRepository(context.read<AuthRepository>()),
