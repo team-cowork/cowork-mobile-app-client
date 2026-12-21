@@ -2,6 +2,7 @@ import 'package:go_router/go_router.dart';
 
 import '../feature/channel/presentation/views/channel_settings_view.dart';
 import '../feature/channel/presentation/views/members_view.dart';
+import '../feature/chat/presentation/views/blocked_users_view.dart';
 import '../feature/chat/presentation/views/channel_view.dart';
 import '../feature/chat/presentation/views/dm_list_view.dart';
 import '../feature/chat/presentation/views/pinned_messages_view.dart';
@@ -126,6 +127,10 @@ final GoRouter appRouter = GoRouter(
     GoRoute(
       path: '/profile/settings',
       builder: (context, state) => const SettingsView(),
+    ),
+    GoRoute(
+      path: '/profile/settings/blocked',
+      builder: (context, state) => const BlockedUsersView(),
     ),
     channelRoute,
     GoRoute(
