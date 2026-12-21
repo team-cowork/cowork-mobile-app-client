@@ -19,6 +19,7 @@ import '../../../../shared/widgets/bloc_scaffold.dart';
 import '../../../channel/data/repositories/channel_repository.dart';
 import '../../../channel/domain/enums/channel_type.dart';
 import '../../../profile/data/repositories/profile_repository.dart';
+import '../../../profile/presentation/widgets/user_profile_sheet.dart';
 import '../../data/repositories/chat_file_repository.dart';
 import '../../data/repositories/message_repository.dart';
 import '../../domain/chat_message.dart';
@@ -486,6 +487,11 @@ class _MessageListState extends State<_MessageList> {
         ).toString(),
       ),
       onLongPress: () => _showMessageActions(context, message),
+      onAuthorTap: UserProfileSheet.opener(
+        context,
+        message.personId,
+        currentChannelId: context.read<ChannelMessageBloc>().channelId,
+      ),
       onReactionTap: (emoji) => context.read<ChannelMessageBloc>().add(
         ChannelMessageEvent.reactionToggled(message.id, emoji),
       ),

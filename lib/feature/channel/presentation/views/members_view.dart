@@ -4,6 +4,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../profile/data/repositories/profile_repository.dart';
+import '../../../profile/presentation/widgets/user_profile_sheet.dart';
 import '../../../team/data/repositories/team_repository.dart';
 import '../../../../shared/domain/enums/chat_avatar_color.dart';
 import '../../../../shared/widgets/bloc_scaffold.dart';
@@ -42,7 +43,11 @@ class MembersView extends StatelessWidget {
                 padding: const EdgeInsets.symmetric(horizontal: AppSpacing.s16),
                 children: [
                   for (final member in data.members)
-                    _ChannelMemberTile(member: member),
+                    _ChannelMemberTile(
+                      member: member,
+                      onTap: () =>
+                          UserProfileSheet.show(context, member.profile.id),
+                    ),
                 ],
               ),
             ),
@@ -109,9 +114,12 @@ class _MembersHeader extends StatelessWidget {
 }
 
 class _ChannelMemberTile extends StatelessWidget {
-  const _ChannelMemberTile({required this.member});
+  const _ChannelMemberTile({required this.member, this.onTap});
 
   final ChannelMember member;
+
+  /// 멤버를 눌렀다. 그 사람의 프로필을 연다.
+  final VoidCallback? onTap;
 
   /// 소유자·관리자만 배지로 보인다. 일반 멤버는 따로 보이지 않는다.
   static String? _roleLabel(ChannelMemberRole role) => switch (role) {
@@ -130,45 +138,49 @@ class _ChannelMemberTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(
-        horizontal: AppSpacing.s4,
-        vertical: AppSpacing.s8,
-      ),
-      child: Row(
-        children: [
-          CoworkAvatar(
-            initials: member.profile.avatarInitial,
-            backgroundColor: _colorFor(member.avatarColor),
-            foregroundColor: AppColors.white,
-          ),
-          const SizedBox(width: AppSpacing.s12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              spacing: 2,
-              children: [
-                Text(
-                  member.profile.name,
-                  style: AppFont.subtextL.copyWith(
-                    color: AppColors.darkOnSurface,
-                  ),
-                ),
-                if (member.roleNames.isNotEmpty)
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(AppRadius.r10),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.s4,
+          vertical: AppSpacing.s8,
+        ),
+        child: Row(
+          children: [
+            CoworkAvatar(
+              initials: member.profile.avatarInitial,
+              backgroundColor: _colorFor(member.avatarColor),
+              foregroundColor: AppColors.white,
+            ),
+            const SizedBox(width: AppSpacing.s12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: 2,
+                children: [
                   Text(
-                    member.roleNames.join(' · '),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: AppFont.subtextS.copyWith(
-                      color: AppColors.neutral300,
+                    member.profile.name,
+                    style: AppFont.subtextL.copyWith(
+                      color: AppColors.darkOnSurface,
                     ),
                   ),
-              ],
+                  if (member.roleNames.isNotEmpty)
+                    Text(
+                      member.roleNames.join(' · '),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppFont.subtextS.copyWith(
+                        color: AppColors.neutral300,
+                      ),
+                    ),
+                ],
+              ),
             ),
-          ),
-          if (_roleLabel(member.role) case final label?)
-            CoworkBadge(label: label),
-        ],
+            if (_roleLabel(member.role) case final label?)
+              CoworkBadge(label: label),
+          ],
+        ),
       ),
     );
   }
