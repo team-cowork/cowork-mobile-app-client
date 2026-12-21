@@ -259,12 +259,143 @@ void main() {
       await pumpPulls(tester, FakePullServer());
 
       expect(find.text('로그인 화면'), findsOneWidget);
+      expect(find.text('기능'), findsOneWidget);
       expect(find.text('작업 중'), findsNothing);
 
       await tester.tap(find.text('초안 1'));
       await tester.pumpAndSettle();
 
       expect(find.text('작업 중'), findsOneWidget);
+      expect(find.text('로그인 화면'), findsNothing);
+
+      await tester.tap(find.text('리뷰 중 2'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('로그인 화면'), findsOneWidget);
+    });
+
+    testWidgets('바뀐 파일의 더하고 뺀 줄을 모두 더해 보인다', (tester) async {
+      final server = FakePullServer()
+        ..files = [
+          {
+            'filename': 'lib/a.dart',
+            'status': 'modified',
+            'additions': 10,
+            'deletions': 2,
+            'patch': null,
+          },
+          {
+            'filename': 'lib/b.dart',
+            'status': 'modified',
+            'additions': 3,
+            'deletions': 1,
+            'patch': null,
+          },
+        ];
+      await pumpPulls(tester, server);
+      await tester.tap(find.text('로그인 화면'));
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(find.text('바뀐 파일 2'), 100);
+
+      expect(find.text('+13'), findsOneWidget);
+      expect(find.text('-3'), findsOneWidget);
+    });
+
+    testWidgets('바뀐 파일이 없으면 안내만 보이고 줄 수 합계는 없다', (tester) async {
+      final server = FakePullServer()..files = [];
+      await pumpPulls(tester, server);
+      await tester.tap(find.text('로그인 화면'));
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(find.text('바뀐 파일이 없어요.'), 100);
+
+      expect(find.text('바뀐 파일 0'), findsOneWidget);
+      expect(find.text('+0'), findsNothing);
+    });
+
+    testWidgets('설명이 없으면 흐린 안내 문구를 보인다', (tester) async {
+      final server = FakePullServer()..detail = detailJson(12, body: null);
+      await pumpPulls(tester, server);
+      await tester.tap(find.text('로그인 화면'));
+      await tester.pumpAndSettle();
+
+      final placeholder = tester.widget<Text>(find.text('작성된 설명이 없어요.'));
+      expect(placeholder.style?.color, AppColors.neutral300);
+    });
+
+    testWidgets('설명이 있으면 그대로 보인다', (tester) async {
+      await pumpPulls(tester, FakePullServer());
+      await tester.tap(find.text('로그인 화면'));
+      await tester.pumpAndSettle();
+
+      final body = tester.widget<Text>(find.text('로그인 화면을 만든다.'));
+      expect(body.style?.color, AppColors.neutral100);
+      expect(find.text('작성된 설명이 없어요.'), findsNothing);
+      expect(find.text('GitHub에서 열기'), findsOneWidget);
+    });
+
+    testWidgets('GitHub 주소가 없으면 GitHub 링크를 숨긴다', (tester) async {
+      final server = FakePullServer()
+        ..detail = (detailJson(12)..['htmlUrl'] = '');
+      await pumpPulls(tester, server);
+      await tester.tap(find.text('로그인 화면'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('feat/login → develop'), findsOneWidget);
+      expect(find.text('GitHub에서 열기'), findsNothing);
+    });
+
+    testWidgets('리뷰 결정이 있으면 배지로 보인다', (tester) async {
+      final server = FakePullServer()
+        ..detail = detailJson(12, reviewDecision: 'APPROVED');
+      await pumpPulls(tester, server);
+      await tester.tap(find.text('로그인 화면'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('승인됨'), findsOneWidget);
+      expect(find.text('변경 요청'), findsNothing);
+    });
+
+    testWidgets('동작 없이 뒤로 가면 목록을 그대로 두고 알리지 않는다', (tester) async {
+      final server = FakePullServer();
+      await pumpPulls(tester, server);
+
+      await tester.tap(find.text('로그인 화면'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byIcon(AppIcon.back).last);
+      await tester.pumpAndSettle();
+
+      expect(find.text('PR #12'), findsNothing);
+      expect(find.text('로그인 화면'), findsOneWidget);
+      expect(find.byType(SnackBar), findsNothing);
+
+      // 시스템 뒤로가기도 같다.
+      await tester.tap(find.text('로그인 화면'));
+      await tester.pumpAndSettle();
+      final navigator = tester.state<NavigatorState>(
+        find.byType(Navigator).first,
+      );
+      await navigator.maybePop();
+      await tester.pumpAndSettle();
+
+      expect(find.text('PR #12'), findsNothing);
+      expect(find.text('로그인 화면'), findsOneWidget);
+      expect(server.calls.where((c) => c.startsWith('POST')), isEmpty);
+    });
+
+    testWidgets('머지 확인 창을 바깥을 눌러 닫으면 보내지 않는다', (tester) async {
+      final server = FakePullServer();
+      await pumpPulls(tester, server);
+      await tester.tap(find.text('로그인 화면'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('머지'));
+      await tester.pumpAndSettle();
+      expect(find.text('이 PR을 머지할까요?'), findsOneWidget);
+      await tester.tapAt(const Offset(5, 5));
+      await tester.pumpAndSettle();
+
+      expect(find.text('이 PR을 머지할까요?'), findsNothing);
+      expect(server.calls.where((c) => c.startsWith('POST')), isEmpty);
     });
 
     testWidgets('patch 가 있는 파일만 눌러서 펼친다', (tester) async {
@@ -334,6 +465,9 @@ void main() {
         find.byType(Navigator).first,
       );
       await navigator.maybePop();
+      await tester.pumpAndSettle();
+      expect(find.text('PR #12'), findsOneWidget);
+      await tester.tap(find.byIcon(AppIcon.back).last);
       await tester.pumpAndSettle();
       expect(find.text('PR #12'), findsOneWidget);
 
