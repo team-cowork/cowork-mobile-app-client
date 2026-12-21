@@ -13,6 +13,7 @@ import 'package:cowork_app/feature/team/domain/enums/team_permission.dart';
 import 'package:cowork_app/feature/team/presentation/blocs/team_settings/team_settings_bloc.dart';
 import 'package:cowork_app/feature/team/presentation/views/team_settings_view.dart';
 import 'package:cowork_design_system/design_system.dart';
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -138,6 +139,33 @@ void main() {
         'DELETE /team/teams/1',
       ]);
     });
+
+    test('소유권 이전은 받을 멤버 id 를 보낸다', () async {
+      final server = FakeTeamServer()..team['ownerId'] = 1;
+
+      await teamRepositoryOfTeamServer(server).transferOwnership(1, 3);
+
+      expect(server.calls, ['PUT /team/teams/1/ownership']);
+      expect(server.bodies['PUT /team/teams/1/ownership'], {'targetUserId': 3});
+      expect(server.team['ownerId'], 3);
+    });
+
+    test('소유권 이전을 서버가 거절하면 DioException 을 던진다', () async {
+      final server = FakeTeamServer()
+        ..failing.add('PUT /team/teams/1/ownership')
+        ..statusCode = 403;
+
+      await expectLater(
+        teamRepositoryOfTeamServer(server).transferOwnership(1, 3),
+        throwsA(
+          isA<DioException>().having(
+            (e) => e.response?.statusCode,
+            'statusCode',
+            403,
+          ),
+        ),
+      );
+    });
   });
 
   group('권한', () {
@@ -220,6 +248,18 @@ void main() {
       final settings = _data(bloc).settings;
       expect(settings.canManage, isTrue);
       expect(settings.canDelete, isTrue);
+    });
+
+    test('소유자인지는 팀 상세의 소유자 id 로 정한다', () async {
+      final owner = await _loaded(FakeTeamServer()..team['ownerId'] = 1);
+      addTearDown(owner.close);
+      // 관리자 역할이 있어도 소유자가 아니면 소유권을 넘길 수 없다.
+      final admin = await _loaded(FakeTeamServer()..roles = [_admin]);
+      addTearDown(admin.close);
+
+      expect(_data(owner).settings.isOwner, isTrue);
+      expect(_data(admin).settings.isOwner, isFalse);
+      expect(_data(admin).settings.canDelete, isTrue);
     });
 
     test('내 id 를 아직 모르면 읽어서 역할을 묻는다', () async {
@@ -549,6 +589,152 @@ void main() {
 
       expect(server.calls, isEmpty);
       expect(find.text('팀 설정'), findsOneWidget);
+    });
+
+    group('소유권 이전', () {
+      /// 내가(1) 소유자인 팀. 내 역할에는 권한이 없다.
+      FakeTeamServer ownedServer() => FakeTeamServer()..team['ownerId'] = 1;
+
+      Future<void> openSheet(WidgetTester tester) async {
+        await tester.tap(find.text('소유권 이전'));
+        await tester.pumpAndSettle();
+      }
+
+      testWidgets('소유자가 아니면 삭제 권한이 있어도 보이지 않는다', (tester) async {
+        await pumpSettings(tester, FakeTeamServer()..roles = [_admin]);
+
+        expect(find.text('팀 삭제'), findsOneWidget);
+        expect(find.text('소유권 이전'), findsNothing);
+      });
+
+      testWidgets('소유자에게는 팀 삭제 위에 보인다', (tester) async {
+        await pumpSettings(tester, ownedServer());
+
+        expect(find.text('위험 구역'), findsOneWidget);
+        expect(
+          tester.getTopLeft(find.text('소유권 이전')).dy,
+          lessThan(tester.getTopLeft(find.text('팀 삭제')).dy),
+        );
+      });
+
+      testWidgets('나를 뺀 멤버를 이름으로 보인다', (tester) async {
+        final server = ownedServer();
+        await pumpSettings(tester, server);
+
+        await openSheet(tester);
+
+        expect(find.text('팀 소유권을 넘길 멤버를 골라 주세요.'), findsOneWidget);
+        expect(find.text('김소유'), findsOneWidget);
+        expect(find.text('이멤버'), findsOneWidget);
+        expect(find.text('나'), findsNothing);
+        expect(server.calls, contains('GET /user/users/batch'));
+      });
+
+      testWidgets('멤버를 골라 넘기면 설정을 다시 읽어 소유자가 아닌 화면이 된다', (tester) async {
+        final server = ownedServer();
+        await pumpSettings(tester, server);
+
+        await openSheet(tester);
+        await tester.tap(find.text('이멤버'));
+        await tester.pumpAndSettle();
+
+        expect(find.text('소유권을 넘길까요?'), findsOneWidget);
+        expect(find.textContaining('"이멤버"님이 팀 소유자가 되고'), findsOneWidget);
+        expect(find.textContaining('되돌릴 수 없어요'), findsOneWidget);
+        server.calls.clear();
+
+        await tester.tap(find.text('이전'));
+        await tester.pumpAndSettle();
+
+        expect(server.bodies['PUT /team/teams/1/ownership'], {
+          'targetUserId': 3,
+        });
+        // 넘긴 뒤 팀 상세와 내 역할을 다시 읽는다.
+        expect(server.calls, [
+          'PUT /team/teams/1/ownership',
+          'GET /team/teams/1',
+          'GET /team/teams/1/members/1/roles',
+        ]);
+        expect(find.text('"이멤버"님에게 소유권을 넘겼어요.'), findsOneWidget);
+        expect(find.text('소유권 이전'), findsNothing);
+        expect(find.text('팀 삭제'), findsNothing);
+        expect(find.text('팀 정보는 관리 권한이 있는 멤버만 바꿀 수 있어요.'), findsOneWidget);
+      });
+
+      testWidgets('넘기기가 실패하면 다이얼로그에 사유를 두고 소유자 화면을 둔다', (tester) async {
+        final server = ownedServer()
+          ..failing.add('PUT /team/teams/1/ownership')
+          ..statusCode = 503;
+        await pumpSettings(tester, server);
+        server.calls.clear();
+
+        await openSheet(tester);
+        await tester.tap(find.text('김소유'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('이전'));
+        await tester.pumpAndSettle();
+
+        expect(find.textContaining('소유권을 넘기지 못했어요.'), findsOneWidget);
+        expect(find.textContaining('서버가 거절했다'), findsOneWidget);
+
+        await tester.tap(find.text('취소'));
+        await tester.pumpAndSettle();
+
+        expect(server.calls, isNot(contains('GET /team/teams/1')));
+        expect(find.text('소유권 이전'), findsOneWidget);
+      });
+
+      testWidgets('다이얼로그를 취소하면 보내지 않는다', (tester) async {
+        final server = ownedServer();
+        await pumpSettings(tester, server);
+
+        await openSheet(tester);
+        await tester.tap(find.text('김소유'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('취소'));
+        await tester.pumpAndSettle();
+
+        expect(server.calls, isNot(contains('PUT /team/teams/1/ownership')));
+        expect(find.text('소유권 이전'), findsOneWidget);
+      });
+
+      testWidgets('고르지 않고 시트를 닫으면 확인을 묻지 않는다', (tester) async {
+        final server = ownedServer();
+        await pumpSettings(tester, server);
+
+        await openSheet(tester);
+        await tester.tap(find.bySemanticsLabel('닫기'));
+        await tester.pumpAndSettle();
+
+        expect(find.text('소유권을 넘길까요?'), findsNothing);
+        expect(server.calls, isNot(contains('PUT /team/teams/1/ownership')));
+      });
+
+      testWidgets('다른 멤버가 없으면 알린다', (tester) async {
+        final server = ownedServer()..memberIds = [1];
+        await pumpSettings(tester, server);
+
+        await openSheet(tester);
+
+        expect(find.text('소유권을 받을 다른 멤버가 없어요.'), findsOneWidget);
+        expect(server.calls, isNot(contains('GET /user/users/batch')));
+      });
+
+      testWidgets('이름을 못 읽으면 목록 대신 다시 시도를 보인다', (tester) async {
+        final server = ownedServer()..failing.add('GET /user/users/batch');
+        await pumpSettings(tester, server);
+
+        await openSheet(tester);
+
+        expect(find.text('멤버를 불러오지 못했어요'), findsOneWidget);
+        expect(find.text('김소유'), findsNothing);
+
+        server.failing.clear();
+        await tester.tap(find.text('다시 시도'));
+        await tester.pumpAndSettle();
+
+        expect(find.text('김소유'), findsOneWidget);
+      });
     });
   });
 }

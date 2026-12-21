@@ -17,6 +17,7 @@ import '../../data/repositories/team_repository.dart';
 import '../../domain/team_settings.dart';
 import '../blocs/team_settings/team_settings_bloc.dart';
 import '../widgets/team_action_dialog.dart';
+import '../widgets/transfer_owner_sheet.dart';
 
 /// 갤러리에서 아이콘으로 쓸 사진 한 장을 골라 파일 경로를 돌려준다. 고르지 않으면 null.
 typedef TeamIconPicker = Future<String?> Function();
@@ -95,15 +96,22 @@ class TeamSettingsView extends StatelessWidget {
                         _TeamInfo(settings: settings),
                         if (settings.canManage)
                           _profileSection(context, settings),
-                        if (settings.canDelete)
+                        if (settings.isOwner || settings.canDelete)
                           SettingsSection(
                             title: '위험 구역',
                             children: [
-                              SettingsTile(
-                                label: '팀 삭제',
-                                destructive: true,
-                                onTap: () => _deleteTeam(context, settings),
-                              ),
+                              if (settings.isOwner)
+                                SettingsTile(
+                                  label: '소유권 이전',
+                                  destructive: true,
+                                  onTap: () => _transferOwnership(context),
+                                ),
+                              if (settings.canDelete)
+                                SettingsTile(
+                                  label: '팀 삭제',
+                                  destructive: true,
+                                  onTap: () => _deleteTeam(context, settings),
+                                ),
                             ],
                           ),
                         if (settings.permissionsFailed)
@@ -239,6 +247,31 @@ class TeamSettingsView extends StatelessWidget {
       action: () => repository.deleteTeam(teamId),
     );
     if (deleted && context.mounted) context.pop(true);
+  }
+
+  /// 넘길 멤버를 고르고 확인을 받아 소유권을 넘긴다. 넘기면 설정을 다시 읽어 소유자가
+  /// 아닌 화면으로 바꾼다. 관리·삭제 권한은 그때 내 역할로 다시 정해진다.
+  Future<void> _transferOwnership(BuildContext context) async {
+    final repository = context.read<TeamRepository>();
+    final bloc = context.read<TeamSettingsBloc>();
+    final member = await TransferOwnerSheet.show(context, teamId: teamId);
+    if (member == null || !context.mounted) return;
+    final transferred = await TeamActionDialog.show(
+      context,
+      title: '소유권을 넘길까요?',
+      message:
+          '"${member.name}"님이 팀 소유자가 되고, 나는 소유자 권한을 잃어요. 이전하면 되돌릴 수 '
+          '없어요. 다시 받으려면 새 소유자가 넘겨 줘야 해요.',
+      confirmLabel: '이전',
+      runningLabel: '이전하는 중…',
+      failureTitle: '소유권을 넘기지 못했어요.',
+      action: () => repository.transferOwnership(teamId, member.id),
+    );
+    if (!transferred) return;
+    bloc.add(const TeamSettingsEvent.requested());
+    if (context.mounted) {
+      _showSnackBar(context, '"${member.name}"님에게 소유권을 넘겼어요.');
+    }
   }
 
   static void _showSnackBar(BuildContext context, String message) =>
