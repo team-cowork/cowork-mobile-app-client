@@ -1831,4 +1831,127 @@ void main() {
       expect(pinnedOf(bloc, 'm1'), isFalse);
     });
   });
+
+  group('링크 미리보기는', () {
+    Map<String, dynamic> embedJson(String title) => {
+      'url': 'https://example.com/$title',
+      'siteName': '예시',
+      'title': title,
+      'description': null,
+      'imageUrl': null,
+      'color': null,
+    };
+
+    List<String?> titles(ChannelMessageBloc bloc, String messageId) => [
+      for (final embed in _data(
+        bloc,
+      ).messages.firstWhere((m) => m.id == messageId).embeds)
+        embed.title,
+    ];
+
+    test('목록 응답에 있으면 메시지에 싣는다', () async {
+      final gateway = FakeMessageGateway(
+        messages: [
+          {
+            ...messageJson('m1', 2, 'https://example.com/a'),
+            'embeds': [embedJson('가')],
+          },
+        ],
+      );
+      final bloc = await _loaded(gateway, FakeChatSocket());
+      addTearDown(bloc.close);
+
+      expect(titles(bloc, 'm1'), ['가']);
+    });
+
+    test('갱신 이벤트로 붙이고, 빈 목록이 오면 뗀다', () async {
+      final socket = FakeChatSocket();
+      final bloc = await _loaded(FakeMessageGateway(), socket);
+      addTearDown(bloc.close);
+
+      socket.push('message:embeds:updated', {
+        'messageId': 'm1',
+        'embeds': [embedJson('가')],
+      });
+      await pumpEventQueue();
+      expect(titles(bloc, 'm1'), ['가']);
+
+      socket.push('message:embeds:updated', {
+        'messageId': 'm1',
+        'embeds': <dynamic>[],
+      });
+      await pumpEventQueue();
+      expect(titles(bloc, 'm1'), isEmpty);
+    });
+
+    test('처음 불러오는 중에 온 갱신도 다 불러온 뒤 붙인다', () async {
+      final socket = FakeChatSocket();
+      final gateway = FakeMessageGateway();
+      final gate = Completer<void>();
+      gateway.listGate = gate.future;
+      final bloc = _bloc(gateway, socket)
+        ..add(const ChannelMessageEvent.requested());
+      addTearDown(bloc.close);
+      await pumpEventQueue();
+
+      socket.push('message:embeds:updated', {
+        'messageId': 'm1',
+        'embeds': [embedJson('가')],
+      });
+      await pumpEventQueue();
+      gate.complete();
+      await bloc.stream.firstWhere(
+        (s) => s is AsyncSuccess<ChannelConversation>,
+      );
+
+      expect(titles(bloc, 'm1'), ['가']);
+    });
+
+    test('다시 읽는 사이 온 갱신은 읽어 온 이전 응답에 지워지지 않는다', () async {
+      final gateway = FakeMessageGateway();
+      final socket = FakeChatSocket();
+      final bloc = await _loaded(gateway, socket);
+      addTearDown(bloc.close);
+
+      final gate = Completer<void>();
+      gateway.listGate = gate.future;
+      socket.reconnect();
+      await pumpEventQueue();
+      socket.push('message:embeds:updated', {
+        'messageId': 'm1',
+        'embeds': [embedJson('가')],
+      });
+      await pumpEventQueue();
+      gate.complete();
+      await pumpEventQueue();
+
+      expect(titles(bloc, 'm1'), ['가']);
+    });
+
+    test('이전 메시지를 읽는 사이 온 갱신도 읽어 온 메시지에 붙인다', () async {
+      final gateway = FakeMessageGateway(
+        messages: [
+          for (var i = MessageRepository.pageSize; i >= 0; i--)
+            messageJson('m${i.toString().padLeft(3, '0')}', 2, '$i'),
+        ],
+      );
+      final socket = FakeChatSocket();
+      final bloc = await _loaded(gateway, socket);
+      addTearDown(bloc.close);
+
+      final gate = Completer<void>();
+      gateway.listGate = gate.future;
+      bloc.add(const ChannelMessageEvent.olderRequested());
+      await pumpEventQueue();
+      socket.push('message:embeds:updated', {
+        'messageId': 'm000',
+        'embeds': [embedJson('가')],
+      });
+      await pumpEventQueue();
+      gate.complete();
+      await pumpEventQueue();
+
+      expect(titles(bloc, 'm000'), ['가']);
+    });
+  });
 }

@@ -115,4 +115,67 @@ void main() {
     expect(reaction.count, 2);
     expect(reaction.myReaction, isFalse);
   });
+
+  group('링크 미리보기 갱신 이벤트는', () {
+    test('메시지 id 와 미리보기 전체를 읽는다', () {
+      final event = MessageSocketEvent.from((
+        name: 'message:embeds:updated',
+        data: {
+          'messageId': 'm1',
+          'embeds': [
+            {
+              'url': 'https://example.com/a',
+              'siteName': '예시',
+              'title': '제목',
+              'description': null,
+              'imageUrl': null,
+              'color': '#FF0000',
+            },
+          ],
+        },
+      ));
+
+      expect(
+        event,
+        isA<MessageEmbedsUpdated>()
+            .having((e) => e.messageId, 'messageId', 'm1')
+            .having((e) => e.embeds.single.title, 'title', '제목')
+            .having((e) => e.embeds.single.color, 'color', '#FF0000'),
+      );
+    });
+
+    test('빈 목록이면 미리보기를 지우는 이벤트로 읽는다', () {
+      expect(
+        MessageSocketEvent.from((
+          name: 'message:embeds:updated',
+          data: {'messageId': 'm1', 'embeds': <dynamic>[]},
+        )),
+        isA<MessageEmbedsUpdated>().having((e) => e.embeds, 'embeds', isEmpty),
+      );
+    });
+
+    test('필드가 빠졌거나 타입이 다르면 버린다', () {
+      for (final data in <Map<String, dynamic>>[
+        {'messageId': 'm1'},
+        {'embeds': <dynamic>[]},
+        {'messageId': 'm1', 'embeds': 'https://example.com'},
+        {
+          'messageId': 'm1',
+          'embeds': ['https://example.com'],
+        },
+        {
+          'messageId': 'm1',
+          'embeds': [
+            {'title': '주소 없음'},
+          ],
+        },
+      ]) {
+        expect(
+          MessageSocketEvent.from((name: 'message:embeds:updated', data: data)),
+          isNull,
+          reason: '$data',
+        );
+      }
+    });
+  });
 }

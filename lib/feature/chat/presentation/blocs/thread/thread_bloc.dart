@@ -16,6 +16,7 @@ import '../../../../channel/data/model/responses/thread_response.dart';
 import '../../../../channel/data/repositories/channel_repository.dart';
 import '../../../../profile/data/repositories/profile_repository.dart';
 import '../../../data/model/chat_message_mapping.dart';
+import '../../../data/model/message_embed_updates.dart';
 import '../../../data/model/message_socket_event.dart';
 import '../../../data/model/requests/send_message_request.dart';
 import '../../../data/model/responses/message_response.dart';
@@ -108,6 +109,9 @@ class ThreadBloc extends Bloc<ThreadEvent, ThreadState> {
 
   /// 답글을 읽는 동안 온 소켓 이벤트. 목록을 받은 뒤 순서대로 반영한다.
   final _pending = <MessageSocketEvent>[];
+
+  /// 답글을 다시 읽는 동안 온 미리보기 갱신. 다시 읽은 답글에 붙인다.
+  final _embedUpdates = MessageEmbedUpdates();
 
   /// 보낸 답글(`clientMessageId`)별 저장 확인 타이머.
   final _confirmTimers = <String, Timer>{};
@@ -264,6 +268,9 @@ class ThreadBloc extends Bloc<ThreadEvent, ThreadState> {
     _ThreadSocketEventReceived event,
     Emitter<ThreadState> emit,
   ) {
+    if (event.event case final MessageEmbedsUpdated update) {
+      _embedUpdates.record(update);
+    }
     if (_root == null) {
       _pending.add(event.event);
       return;
@@ -345,6 +352,11 @@ class ThreadBloc extends Bloc<ThreadEvent, ThreadState> {
         if (index == -1) return false;
         _replies[index] = _replies[index].copyWith(content: content);
         return true;
+      case MessageEmbedsUpdated(:final messageId, :final embeds):
+        return _update(
+          messageId,
+          (message) => message.copyWith(embeds: embeds),
+        );
       case MessageDeleted(:final messageId):
         if (_root?.id == messageId) {
           _rootDeleted = true;
@@ -398,11 +410,14 @@ class ThreadBloc extends Bloc<ThreadEvent, ThreadState> {
   /// 읽은 범위 안의 답글은 서버 것으로 바꾸고(그 사이 지워진 것은 빠진다), 읽는 사이
   /// 소켓으로 먼저 온 더 최근 답글은 그 뒤에 둔다.
   Future<void> _syncReplies() async {
-    final fetched = await _messageRepository.fetchReplies(
-      channelId,
-      parentMessageId,
-    );
-    await _fetchAuthors(fetched);
+    final fetched = await _embedUpdates.load(() async {
+      final fetched = await _messageRepository.fetchReplies(
+        channelId,
+        parentMessageId,
+      );
+      await _fetchAuthors(fetched);
+      return fetched;
+    });
 
     final fetchedIds = {for (final reply in fetched) reply.id};
     final newest = fetched.firstOrNull;

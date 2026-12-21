@@ -31,6 +31,14 @@ _MessageResponse _$MessageResponseFromJson(
               .toList() ??
           const [],
     ),
+    embeds: $checkedConvert(
+      'embeds',
+      (v) =>
+          (v as List<dynamic>?)
+              ?.map((e) => EmbedResponse.fromJson(e as Map<String, dynamic>))
+              .toList() ??
+          const [],
+    ),
     createdAt: $checkedConvert('createdAt', (v) => DateTime.parse(v as String)),
     parentMessageId: $checkedConvert('parentMessageId', (v) => v as String?),
     clientMessageId: $checkedConvert('clientMessageId', (v) => v as String?),
@@ -56,6 +64,7 @@ Map<String, dynamic> _$MessageResponseToJson(_MessageResponse instance) =>
       'content': instance.content,
       'type': instance.type,
       'attachments': instance.attachments,
+      'embeds': instance.embeds,
       'createdAt': instance.createdAt.toIso8601String(),
       'parentMessageId': instance.parentMessageId,
       'clientMessageId': instance.clientMessageId,

@@ -1,6 +1,7 @@
 import 'package:json_annotation/json_annotation.dart';
 
 import '../../../../core/network/chat_socket.dart';
+import 'responses/embed_response.dart';
 import 'responses/message_response.dart';
 
 /// 채널 대화 화면이 반영할 소켓 이벤트.
@@ -21,6 +22,7 @@ sealed class MessageSocketEvent {
       'message:deleted' when data['messageId'] is String => MessageDeleted(
         data['messageId'] as String,
       ),
+      'message:embeds:updated' => _embeds(data),
       'message:reaction:added' => _reaction(data, added: true),
       'message:reaction:removed' => _reaction(data, added: false),
       'message:pinned' => _pin(data, pinned: true),
@@ -48,6 +50,26 @@ sealed class MessageSocketEvent {
     } on CheckedFromJsonException {
       return null;
     }
+  }
+
+  static MessageEmbedsUpdated? _embeds(Map<String, dynamic> data) {
+    if (data case {
+      'messageId': final String messageId,
+      'embeds': final List<dynamic> embeds,
+    } when embeds.every((embed) => embed is Map<String, dynamic>)) {
+      try {
+        return MessageEmbedsUpdated(
+          messageId: messageId,
+          embeds: [
+            for (final embed in embeds)
+              EmbedResponse.fromJson(embed as Map<String, dynamic>),
+          ],
+        );
+      } on CheckedFromJsonException {
+        return null;
+      }
+    }
+    return null;
   }
 
   static ReactionChanged? _reaction(
@@ -97,6 +119,18 @@ final class MessageEdited extends MessageSocketEvent {
 
   final String messageId;
   final String content;
+}
+
+/// 메시지 링크 미리보기가 새로 만들어졌다. (`message:embeds:updated`)
+///
+/// 서버가 메시지를 저장한 뒤(또는 링크가 바뀌게 고친 뒤) 링크를 읽어 보낸다. [embeds]
+/// 는 그 메시지의 미리보기 전체이고, 비어 있으면 미리보기를 지운다. payload 에 채널
+/// id 가 없어 id 로만 찾는다.
+final class MessageEmbedsUpdated extends MessageSocketEvent {
+  const MessageEmbedsUpdated({required this.messageId, required this.embeds});
+
+  final String messageId;
+  final List<EmbedResponse> embeds;
 }
 
 /// 메시지가 지워졌다. (`message:deleted`)
