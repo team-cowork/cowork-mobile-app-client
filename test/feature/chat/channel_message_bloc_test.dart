@@ -330,6 +330,23 @@ void main() {
     expect(_data(bloc).errorMessage, isNotNull);
   });
 
+  test('슬로우 모드로 거절되면 서버 사유를 그대로 싣는다', () async {
+    // 서버(cowork-chat SlowmodeService)는 간격 안에 다시 보내면 429 로 거절한다.
+    final gateway = FakeMessageGateway();
+    gateway.rejections['POST /chat/chat/channels/10/messages'] = (
+      429,
+      '슬로우 모드가 켜진 채널입니다. 잠시 후 다시 시도하십시오.',
+    );
+    final bloc = await _loaded(gateway, FakeChatSocket());
+    addTearDown(bloc.close);
+
+    bloc.add(const ChannelMessageEvent.sent('너무 빨리 보낸 메시지'));
+    await pumpEventQueue();
+
+    expect(_texts(bloc), ['첫 번째', '두 번째']);
+    expect(_data(bloc).errorMessage, '(429) 슬로우 모드가 켜진 채널입니다. 잠시 후 다시 시도하십시오.');
+  });
+
   test('모르는 사람의 새 메시지는 이름을 받아 와 바꾼다', () async {
     final gateway = FakeMessageGateway();
     final socket = FakeChatSocket();

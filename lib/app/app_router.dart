@@ -1,5 +1,6 @@
 import 'package:go_router/go_router.dart';
 
+import '../feature/channel/presentation/views/channel_preference_view.dart';
 import '../feature/channel/presentation/views/channel_settings_view.dart';
 import '../feature/channel/presentation/views/members_view.dart';
 import '../feature/chat/presentation/views/channel_view.dart';
@@ -63,6 +64,12 @@ final channelRoute = GoRoute(
       path: 'pins',
       builder: (context, state) =>
           PinnedMessagesView(channelId: _channelIdOf(state)!),
+    ),
+    // 채널 설정 `세부 설정`. 슬로우 모드·음성 설정.
+    GoRoute(
+      path: 'preferences',
+      builder: (context, state) =>
+          ChannelPreferenceView(channelId: _channelIdOf(state)!),
     ),
   ],
 );
