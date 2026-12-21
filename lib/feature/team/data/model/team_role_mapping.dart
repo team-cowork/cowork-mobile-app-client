@@ -20,6 +20,7 @@ Set<TeamPermission> permissionsOf(Iterable<TeamRoleResponse> roles) => {
 String _keyOf(TeamPermission permission) => switch (permission) {
   TeamPermission.manageTeam => 'manage_team',
   TeamPermission.deleteTeam => 'delete_team',
+  TeamPermission.manageRoles => 'manage_roles',
   TeamPermission.manageInvites => 'manage_invites',
   TeamPermission.manageChannels => 'manage_channels',
   TeamPermission.manageProjects => 'manage_projects',

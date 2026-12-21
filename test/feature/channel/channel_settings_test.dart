@@ -10,12 +10,14 @@ import 'package:cowork_app/feature/profile/data/profile_store.dart';
 import 'package:cowork_app/feature/profile/data/repositories/profile_repository.dart';
 import 'package:cowork_app/feature/setting/data/preference_repository.dart';
 import 'package:cowork_app/feature/setting/domain/enums/notification_level.dart';
+import 'package:cowork_app/feature/team/data/repositories/team_repository.dart';
 import 'package:cowork_design_system/design_system.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../chat/channel_message_test_server.dart';
+import 'channel_role_policy_test_server.dart';
 
 const _notificationPath =
     '/preference/preferences/account/1/channels/10/notification';
@@ -29,16 +31,28 @@ PreferenceRepository _preferences(FakeMessageGateway gateway) =>
 ProfileRepository _profiles(FakeMessageGateway gateway) =>
     ProfileRepository.withDio(messageDio(gateway, 'user'));
 
-ChannelSettingsBloc _bloc(FakeMessageGateway gateway) => ChannelSettingsBloc(
+/// 팀 권한을 읽는 저장소. [access] 가 없으면 역할 관리 권한이 없는 멤버다.
+TeamRepository _teams([FakeTeamAccessServer? access]) =>
+    teamRepositoryOf(access ?? FakeTeamAccessServer());
+
+ChannelSettingsBloc _bloc(
+  FakeMessageGateway gateway, [
+  FakeTeamAccessServer? access,
+]) => ChannelSettingsBloc(
   channelId: 10,
   channelRepository: _channels(gateway),
   preferenceRepository: _preferences(gateway),
   profileRepository: _profiles(gateway),
+  teamRepository: _teams(access),
 );
 
 /// 불러오기까지 마친 Bloc. 이후 요청만 보도록 불러오기 기록은 비운다.
-Future<ChannelSettingsBloc> _loaded(FakeMessageGateway gateway) async {
-  final bloc = _bloc(gateway)..add(const ChannelSettingsEvent.requested());
+Future<ChannelSettingsBloc> _loaded(
+  FakeMessageGateway gateway, [
+  FakeTeamAccessServer? access,
+]) async {
+  final bloc = _bloc(gateway, access)
+    ..add(const ChannelSettingsEvent.requested());
   await bloc.stream.firstWhere((s) => s is AsyncSuccess<ChannelSettingsData>);
   await pumpEventQueue();
   gateway.calls.clear();
@@ -141,6 +155,47 @@ void main() {
         '도윤',
         '서연',
       ]);
+    });
+
+    test('역할 관리 권한(manage_roles)이 있으면 채널 권한을 정할 수 있다', () async {
+      final bloc = await _loaded(
+        FakeMessageGateway(),
+        FakeTeamAccessServer(permissions: {'manage_roles': true}),
+      );
+      addTearDown(bloc.close);
+
+      expect(_data(bloc).settings.canManageRoles, isTrue);
+    });
+
+    test('관리자 권한이 있거나 소유자여도 채널 권한을 정할 수 있다', () async {
+      final admin = await _loaded(
+        FakeMessageGateway(),
+        FakeTeamAccessServer(permissions: {'administrator': true}),
+      );
+      addTearDown(admin.close);
+      final owner = await _loaded(
+        FakeMessageGateway(),
+        FakeTeamAccessServer(ownerId: 1),
+      );
+      addTearDown(owner.close);
+
+      expect(_data(admin).settings.canManageRoles, isTrue);
+      expect(_data(owner).settings.canManageRoles, isTrue);
+    });
+
+    test('역할 관리 권한이 없거나 못 읽으면 채널 권한 메뉴를 숨기고 설정은 보인다', () async {
+      final member = await _loaded(FakeMessageGateway());
+      addTearDown(member.close);
+      final failed = await _loaded(
+        FakeMessageGateway(),
+        FakeTeamAccessServer(permissions: {'manage_roles': true})
+          ..failing = true,
+      );
+      addTearDown(failed.close);
+
+      expect(_data(member).settings.canManageRoles, isFalse);
+      expect(_data(failed).settings.canManageRoles, isFalse);
+      expect(_data(failed).settings.name, '백엔드');
     });
 
     test('불러오기가 실패하면 실패 상태가 된다', () async {
@@ -323,8 +378,9 @@ void main() {
   group('화면', () {
     Future<void> pumpSettings(
       WidgetTester tester,
-      FakeMessageGateway gateway,
-    ) async {
+      FakeMessageGateway gateway, [
+      FakeTeamAccessServer? access,
+    ]) async {
       await tester.pumpWidget(
         MultiRepositoryProvider(
           providers: [
@@ -337,6 +393,7 @@ void main() {
             RepositoryProvider<ProfileRepository>.value(
               value: _profiles(gateway),
             ),
+            RepositoryProvider<TeamRepository>.value(value: _teams(access)),
           ],
           child: MaterialApp(
             theme: AppTheme.dark(),
@@ -356,6 +413,22 @@ void main() {
       expect(find.text('멤버 3명'), findsOneWidget);
       expect(find.text('채널 나가기'), findsNothing);
       expect(find.text('멤버 초대'), findsNothing);
+    });
+
+    testWidgets('역할 관리 권한이 없으면 권한 메뉴가 없다', (tester) async {
+      await pumpSettings(tester, FakeMessageGateway());
+
+      expect(find.text('권한'), findsNothing);
+    });
+
+    testWidgets('역할 관리 권한이 있으면 권한 메뉴가 보인다', (tester) async {
+      await pumpSettings(
+        tester,
+        FakeMessageGateway(),
+        FakeTeamAccessServer(permissions: {'manage_roles': true}),
+      );
+
+      expect(find.text('권한'), findsOneWidget);
     });
 
     testWidgets('채널 이름을 눌러 고치면 서버에 보내고 새 이름이 보인다', (tester) async {
