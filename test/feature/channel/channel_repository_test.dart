@@ -117,4 +117,39 @@ void main() {
       );
     });
   });
+
+  test('채널 순서를 바꾸면 id 목록을 보내고 자리 값이 실린 채널을 돌려준다', () async {
+    final server = FakeChatServer(
+      channels: {
+        1: [
+          {'id': 10, 'name': '일반', 'viewType': 'TEXT', 'position': 0},
+          {'id': 11, 'name': '배포', 'viewType': 'WEBHOOK', 'position': 1},
+        ],
+      },
+    );
+
+    final channels = await channelRepositoryOf(
+      server,
+    ).reorderChannels(1, [11, 10]);
+
+    expect(server.requests.last, 'PATCH /channel/teams/1/channels/reorder');
+    expect(server.reorderedChannels.single, [11, 10]);
+    expect([for (final channel in channels) channel.id], ['11', '10']);
+    expect(channels.first.position, 1);
+  });
+
+  test('채널 목록의 position 을 채널에 싣는다', () async {
+    final server = FakeChatServer(
+      channels: {
+        1: [
+          {'id': 10, 'name': '일반', 'viewType': 'TEXT', 'position': 3},
+          {'id': 11, 'name': '배포', 'viewType': 'TEXT'},
+        ],
+      },
+    );
+
+    final channels = await channelRepositoryOf(server).fetchChannels(1);
+
+    expect([for (final c in channels) c.position], [3, null]);
+  });
 }

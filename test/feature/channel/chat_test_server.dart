@@ -81,6 +81,16 @@ class FakeChatServer implements HttpClientAdapter {
   /// 채널 수정 요청 본문(`PATCH /channels/{id}`). 채널 id 와 함께 남긴다.
   final updatedChannels = <(int, Map<String, dynamic>)>[];
 
+  /// 순서 변경 요청(`PATCH /teams/{teamId}/channels|projects/reorder`)의 id 목록.
+  /// 팀은 [requests] 의 경로로 본다.
+  final reorderedChannels = <List<int>>[];
+  final reorderedProjects = <List<int>>[];
+  ServerFailure? failReorderChannels;
+  ServerFailure? failReorderProjects;
+
+  /// 걸어 두면 순서 변경 응답을 이 Future 가 끝날 때까지 붙잡는다.
+  Future<void>? reorderGate;
+
   ServerFailure? failProjects;
   ServerFailure? failCreateProject;
   ServerFailure? failUpdateChannel;
@@ -227,6 +237,30 @@ class FakeChatServer implements HttpClientAdapter {
             return null;
           });
       }
+    }
+    if (path.startsWith('/channel/teams/') && path.endsWith('/reorder')) {
+      final teamId = int.parse(path.split('/')[3]);
+      final ids = [
+        for (final id in body['orderedChannelIds'] as List) id as int,
+      ];
+      reorderedChannels.add(ids);
+      await reorderGate;
+      return _respond(options, failReorderChannels, () {
+        final byId = {for (final c in channels[teamId] ?? const []) c['id']: c};
+        return channels[teamId] = [for (final id in ids) byId[id]!];
+      });
+    }
+    if (path.startsWith('/project/teams/') && path.endsWith('/reorder')) {
+      final teamId = int.parse(path.split('/')[3]);
+      final ids = [
+        for (final id in body['orderedProjectIds'] as List) id as int,
+      ];
+      reorderedProjects.add(ids);
+      await reorderGate;
+      return _respond(options, failReorderProjects, () {
+        final byId = {for (final p in projects[teamId] ?? const []) p['id']: p};
+        return projects[teamId] = [for (final id in ids) byId[id]!];
+      });
     }
     if (path.startsWith('/channel/teams/')) {
       final teamId = int.parse(path.split('/')[3]);

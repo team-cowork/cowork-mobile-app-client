@@ -15,6 +15,7 @@ _ChannelResponse _$ChannelResponseFromJson(Map<String, dynamic> json) =>
       teamId: (json['teamId'] as num?)?.toInt(),
       projectId: (json['projectId'] as num?)?.toInt(),
       isPrivate: json['isPrivate'] as bool? ?? false,
+      position: (json['position'] as num?)?.toInt(),
     );
 
 Map<String, dynamic> _$ChannelResponseToJson(_ChannelResponse instance) =>
@@ -26,4 +27,5 @@ Map<String, dynamic> _$ChannelResponseToJson(_ChannelResponse instance) =>
       'teamId': instance.teamId,
       'projectId': instance.projectId,
       'isPrivate': instance.isPrivate,
+      'position': instance.position,
     };

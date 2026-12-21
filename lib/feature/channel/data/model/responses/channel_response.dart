@@ -33,6 +33,9 @@ abstract class ChannelResponse with _$ChannelResponse {
 
     /// 초대된 사람만 볼 수 있는 채널인지.
     @Default(false) bool isPrivate,
+
+    /// 팀 채널 목록에서의 순서. 작을수록 앞이다.
+    int? position,
   }) = _ChannelResponse;
 
   factory ChannelResponse.fromJson(Map<String, dynamic> json) =>
@@ -43,5 +46,6 @@ abstract class ChannelResponse with _$ChannelResponse {
     name: name,
     type: channelTypeOf(viewType),
     projectId: projectId,
+    position: position,
   );
 }
