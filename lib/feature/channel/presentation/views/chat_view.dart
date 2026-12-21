@@ -716,7 +716,10 @@ class _PendingInviteOpenerState extends State<_PendingInviteOpener> {
       ..addPostFrameCallback((_) {
         if (!mounted) return;
         final code = _invite.take();
-        if (code != null) ChatView._joinTeam(context, inviteCode: code);
+        if (code == null) return;
+        // 링크는 page 만 걷는다. 떠 있던 시트·대화상자 위에 또 쌓이지 않게 닫는다.
+        Navigator.of(context).popUntil((route) => route.settings is Page);
+        ChatView._joinTeam(context, inviteCode: code);
       })
       ..ensureVisualUpdate();
   }

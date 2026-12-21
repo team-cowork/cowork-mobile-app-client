@@ -14,6 +14,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 
 import '../feature/channel/chat_test_server.dart';
+import '../feature/notes/notes_test_server.dart';
 import '../feature/notifications/notification_test_stream.dart';
 
 /// 세션 복원 결과만 테스트가 정한다. 로그인은 늘 성공한다.
@@ -99,6 +100,8 @@ void main() {
             value: NotificationRepository(FakeNotificationStream()),
           ),
           RepositoryProvider.value(value: PendingInvite()),
+          // 회의록 탭으로 옮겨 보는 테스트가 쓴다.
+          RepositoryProvider.value(value: notesRepositoryOf(FakeNotesServer())),
         ],
         child: BlocProvider(
           create: (_) =>
@@ -183,6 +186,32 @@ void main() {
     expect(find.text('위에 쌓인 화면'), findsNothing);
     expect(router.state.uri.path, '/');
     expect(fieldText(tester), code);
+  });
+
+  testWidgets('시트가 떠 있는 동안 다른 링크를 누르면 시트를 하나만 두고 새 코드로 바꾼다', (tester) async {
+    await pumpApp(tester, serverWithInvite(), link: 'cowork://invite/old');
+    expect(fieldText(tester), 'old');
+
+    await pushLink(tester, 'cowork://invite/$code');
+
+    expect(codeField, findsOneWidget);
+    expect(fieldText(tester), code);
+  });
+
+  testWidgets('다른 탭에 있으면 채널 탭으로 옮겨 시트를 띄운다', (tester) async {
+    await pumpApp(tester, serverWithInvite());
+    final navBar = find.byType(CoworkBottomNavigationBar);
+    await tester.tap(find.descendant(of: navBar, matching: find.text('회의록')));
+    await tester.pumpAndSettle();
+    expect(find.text('새 노트'), findsOneWidget);
+
+    await pushLink(tester, 'cowork://invite/$code');
+    await tester.tap(join);
+    await tester.pumpAndSettle();
+
+    // 참여한 팀이 바로 보인다.
+    expect(find.text('백엔드팀'), findsOneWidget);
+    expect(find.text('api'), findsOneWidget);
   });
 
   testWidgets('시트를 닫으면 같은 코드로 다시 뜨지 않는다', (tester) async {
