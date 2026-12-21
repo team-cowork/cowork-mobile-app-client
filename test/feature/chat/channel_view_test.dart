@@ -1047,4 +1047,104 @@ void main() {
       ]);
     });
   });
+
+  group('슬래시 커맨드', () {
+    TextEditingController input(WidgetTester tester) =>
+        tester.widget<TextField>(find.byType(TextField)).controller!;
+
+    Future<void> tapComposerButton(
+      WidgetTester tester, {
+      bool last = true,
+    }) async {
+      final buttons = find.descendant(
+        of: find.byType(CoworkMessageComposer),
+        matching: find.byType(InkWell),
+      );
+      await tester.tap(last ? buttons.last : buttons.first);
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('/ 를 쓰면 입력창 위에 커맨드를 추천하고, 고르면 이름을 채운다', (tester) async {
+      await pumpChannel(tester, FakeMessageGateway());
+
+      expect(find.text('/issue 제목'), findsNothing);
+      await tester.enterText(find.byType(TextField), '/');
+      await tester.pump();
+      expect(find.text('/issue 제목'), findsOneWidget);
+
+      await tester.tap(find.text('/issue 제목'));
+      await tester.pump();
+
+      expect(input(tester).text, '/issue ');
+      expect(input(tester).selection.baseOffset, '/issue '.length);
+      // 이름 뒤를 쓰기 시작했으니 추천을 닫는다.
+      expect(find.text('/issue 제목'), findsNothing);
+    });
+
+    testWidgets('맞는 커맨드가 없으면 추천하지 않는다', (tester) async {
+      await pumpChannel(tester, FakeMessageGateway());
+
+      await tester.enterText(find.byType(TextField), '/x');
+      await tester.pump();
+
+      expect(find.text('/issue 제목'), findsNothing);
+    });
+
+    testWidgets('DM 에서는 커맨드를 추천하지 않는다', (tester) async {
+      await pumpChannel(tester, FakeMessageGateway(), dmName: '도윤');
+
+      await tester.enterText(find.byType(TextField), '/');
+      await tester.pump();
+
+      expect(find.text('/issue 제목'), findsNothing);
+    });
+
+    testWidgets('보내면 입력창을 비우고 요청했다고 알린다', (tester) async {
+      final gateway = FakeMessageGateway();
+      gateway.channel['projectId'] = 7;
+      await pumpChannel(tester, gateway);
+
+      await tester.enterText(find.byType(TextField), '/issue 로그인 버그');
+      await tapComposerButton(tester);
+
+      expect(gateway.bodies['POST /chat/chat/channels/10/slash-commands'], {
+        'command': 'github.issue.create',
+        'payload': {'projectId': 7, 'title': '로그인 버그'},
+      });
+      expect(input(tester).text, isEmpty);
+      expect(
+        find.text('GitHub 이슈 생성을 요청했어요. 결과는 채널 메시지로 알려 드려요.'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('파일과 함께 보내면 보내지 않고 글과 파일을 입력창에 남긴다', (tester) async {
+      final gateway = FakeMessageGateway();
+      gateway.channel['projectId'] = 7;
+      await pumpChannel(
+        tester,
+        gateway,
+        pickFiles: ({images = false}) async => [uploadFileOf('화면.png')],
+      );
+
+      await tapComposerButton(tester, last: false);
+      await tester.tap(find.text('사진'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), '/issue 버그');
+      await tapComposerButton(tester);
+
+      expect(find.text('커맨드는 파일과 함께 보낼 수 없어요. 파일을 빼고 보내 주세요.'), findsOneWidget);
+      expect(input(tester).text, '/issue 버그');
+      expect(find.byTooltip('화면.png 빼기'), findsOneWidget);
+      expect(
+        gateway.calls,
+        isNot(contains('POST /chat/chat/channels/10/messages')),
+      );
+      expect(
+        gateway.calls.where((c) => c.contains('/slash-commands')),
+        isEmpty,
+      );
+      expect(gateway.calls.where((c) => c.contains('/files/')), isEmpty);
+    });
+  });
 }

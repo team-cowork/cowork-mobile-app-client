@@ -27,6 +27,7 @@ import '../blocs/channel_typing/channel_typing_bloc.dart';
 import '../utils/attachment_opener.dart';
 import '../widgets/attachment_image_preview.dart';
 import '../widgets/chat_message_row.dart';
+import '../widgets/slash_command_suggestions.dart';
 
 class ChannelView extends StatelessWidget {
   const ChannelView({
@@ -139,7 +140,10 @@ class ChannelView extends StatelessWidget {
                         AppSpacing.s12,
                         AppSpacing.s24,
                       ),
-                      child: _MessageComposer(pickFiles: pickFiles),
+                      child: _MessageComposer(
+                        pickFiles: pickFiles,
+                        showsCommands: !_isDirect,
+                      ),
                     ),
                   ),
                 ],
@@ -892,9 +896,12 @@ class _EditMessageSheetState extends State<_EditMessageSheet> {
 
 /// 입력창. 고른 파일은 위에 모아 두었다가 글과 함께 한 메시지로 보낸다. 보내면 비운다.
 class _MessageComposer extends StatefulWidget {
-  const _MessageComposer({required this.pickFiles});
+  const _MessageComposer({required this.pickFiles, this.showsCommands = true});
 
   final UploadFilesPicker pickFiles;
+
+  /// 슬래시 커맨드 추천을 보일지. DM 에는 프로젝트가 없어 커맨드를 쓸 수 없다.
+  final bool showsCommands;
 
   @override
   State<_MessageComposer> createState() => _MessageComposerState();
@@ -1006,6 +1013,8 @@ class _MessageComposerState extends State<_MessageComposer> {
             files: _files,
             onRemove: (index) => setState(() => _files.removeAt(index)),
           ),
+        if (widget.showsCommands)
+          SlashCommandSuggestions(controller: _controller),
         CoworkMessageComposer(
           hintText: '메시지를 입력하세요',
           controller: _controller,
