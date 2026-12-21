@@ -81,7 +81,7 @@ class ThreadBloc extends Bloc<ThreadEvent, ThreadState> {
   late final StreamSubscription<MessageSocketEvent?> _socketEvents;
   late final StreamSubscription<void> _reconnects;
 
-  String? _channelName;
+  ChannelHeader? _header;
 
   /// 이 부모 메시지에 이름을 붙여 만든 스레드. 만든 적이 없거나 못 읽었으면 null.
   ThreadResponse? _thread;
@@ -142,7 +142,7 @@ class ThreadBloc extends Bloc<ThreadEvent, ThreadState> {
       await _fetchAuthors([root, ...replies]);
 
       final lookup = await threadRequest;
-      _channelName = header.name;
+      _header = header;
       _root = root;
       _thread = lookup.thread;
       _threadKnown = lookup.known;
@@ -456,8 +456,8 @@ class ThreadBloc extends Bloc<ThreadEvent, ThreadState> {
 
   void _emit(Emitter<ThreadState> emit, {String? error}) {
     final root = _root;
-    final channelName = _channelName;
-    if (root == null || channelName == null) return;
+    final header = _header;
+    if (root == null || header == null) return;
     if (_rootDeleted) {
       emit(const ThreadState.failure('원본 메시지가 삭제됐어요.'));
       return;
@@ -465,7 +465,8 @@ class ThreadBloc extends Bloc<ThreadEvent, ThreadState> {
     final now = DateTime.now();
     final conversation = ThreadConversation(
       thread: MessageThread(
-        channelName: channelName,
+        channelName: header.name,
+        channelType: header.type,
         name: _thread?.name,
         isArchived: _thread?.isArchived ?? false,
         rootMessage: chatMessageOf(root, _authorOf(root), now: now),
