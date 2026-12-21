@@ -1,3 +1,5 @@
+import 'package:flutter/widgets.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 
 import '../feature/channel/presentation/views/channel_settings_view.dart';
@@ -19,6 +21,7 @@ import '../feature/notifications/presentation/views/notifications_view.dart';
 import '../feature/profile/presentation/views/edit_profile_view.dart';
 import '../feature/search/presentation/views/search_view.dart';
 import '../feature/setting/presentation/views/settings_view.dart';
+import '../feature/team/data/pending_invite.dart';
 import '../feature/team/presentation/views/team_invite_view.dart';
 import '../feature/team/presentation/views/team_settings_view.dart';
 import 'auth_gate.dart';
@@ -80,8 +83,34 @@ int? _teamIdOf(GoRouterState state) =>
 int? _teamIdPathOf(GoRouterState state) =>
     int.tryParse(state.pathParameters['teamId'] ?? '');
 
+/// 앱 스킴 링크를 앱 안 경로로 바꾼다.
+///
+/// `cowork://invite/{code}` 는 `invite` 가 host 라 경로가 `/{code}` 로 들어온다. 웹 주소와
+/// 같은 `/invite/{code}` 로 바꾼다. 맞는 화면이 없는 `cowork://` 주소는 홈으로 보낸다.
+/// 로그인 콜백(`cowork://oauth/callback`)은 flutter_web_auth_2 가 먼저 받아 여기 오지 않는다.
+String? appLinkRedirect(BuildContext context, GoRouterState state) {
+  final uri = state.uri;
+  if (uri.scheme != 'cowork') return null;
+  final segments = uri.pathSegments.where((s) => s.isNotEmpty).toList();
+  if (uri.host == 'invite' && segments.length == 1) {
+    return '/invite/${Uri.encodeComponent(segments.single)}';
+  }
+  return '/';
+}
+
+/// 초대 링크(`/invite/{code}`). 코드를 [PendingInvite] 에 두고 홈으로 보낸다.
+/// 홈이 코드를 채운 참여 시트를 띄운다. 로그인 전이면 로그인한 뒤 띄운다.
+final inviteRoute = GoRoute(
+  path: '/invite/:code',
+  redirect: (context, state) {
+    context.read<PendingInvite>().receive(state.pathParameters['code']!);
+    return '/';
+  },
+);
+
 final GoRouter appRouter = GoRouter(
   initialLocation: '/',
+  redirect: appLinkRedirect,
   routes: [
     GoRoute(path: '/', builder: (context, state) => const AuthGate()),
     // 검색은 팀 안으로 범위가 묶여 팀 id 를 쿼리로 받는다. 없으면 홈으로 보낸다.
@@ -134,6 +163,7 @@ final GoRouter appRouter = GoRouter(
           IssueDetailView(args: state.extra! as IssueDetailArgs),
     ),
     GoRoute(path: '/dm', builder: (context, state) => const DmListView()),
+    inviteRoute,
     // 팀을 지우면 true 로 닫힌다. id 가 숫자가 아니면 홈으로 보낸다.
     GoRoute(
       path: '/teams/:teamId/settings',
