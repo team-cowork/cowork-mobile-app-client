@@ -1047,4 +1047,40 @@ void main() {
       ]);
     });
   });
+
+  testWidgets('링크 미리보기 카드를 누르면 그 주소를 연다', (tester) async {
+    final opened = <Uri>[];
+    await pumpChannel(
+      tester,
+      FakeMessageGateway(
+        messages: [
+          {
+            ...messageJson('m1', 2, 'https://example.com/a'),
+            'embeds': [
+              {
+                'url': 'https://example.com/a',
+                'siteName': '예시',
+                'title': '미리보기 제목',
+                'description': null,
+                'imageUrl': null,
+                'color': null,
+              },
+            ],
+          },
+        ],
+      ),
+      openUrl: (url) async {
+        opened.add(url);
+        return false;
+      },
+    );
+
+    await tester.tap(find.text('미리보기 제목'));
+    await tester.pumpAndSettle();
+
+    expect(opened, [Uri.parse('https://example.com/a')]);
+    // 열 앱이 없으면 알린다. 스레드로 가지 않는다.
+    expect(find.text('링크를 열 수 있는 앱이 없어요.'), findsOneWidget);
+    expect(find.textContaining('스레드'), findsNothing);
+  });
 }

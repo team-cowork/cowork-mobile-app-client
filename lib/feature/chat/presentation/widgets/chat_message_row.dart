@@ -3,8 +3,10 @@ import 'package:flutter/material.dart';
 
 import '../../../../shared/extensions/chat_avatar_color_mapping.dart';
 import '../../domain/chat_attachment.dart';
+import '../../domain/chat_embed.dart';
 import '../../domain/chat_message.dart';
 import '../../domain/chat_reaction.dart';
+import 'message_embed_card.dart';
 
 /// [attachment] 이미지를 그릴 위젯. [index] 는 메시지 안에서 몇 번째 첨부인지.
 typedef AttachmentImageBuilder =
@@ -19,6 +21,7 @@ class ChatMessageRow extends StatelessWidget {
     this.onAttachmentTap,
     this.imageBuilder,
     this.onReactionTap,
+    this.onEmbedTap,
     super.key,
   });
 
@@ -36,6 +39,9 @@ class ChatMessageRow extends StatelessWidget {
 
   /// 반응 칩을 눌렀다. 그 이모지를 넘긴다. 없으면 칩을 눌러도 아무 일도 없다.
   final ValueChanged<String>? onReactionTap;
+
+  /// 링크 미리보기 카드를 눌렀다. 없으면 카드를 눌러도 줄을 누른 것과 같다.
+  final ValueChanged<ChatEmbed>? onEmbedTap;
 
   @override
   Widget build(BuildContext context) {
@@ -68,6 +74,7 @@ class ChatMessageRow extends StatelessWidget {
       );
     }
     if (message.attachments.isEmpty &&
+        message.embeds.isEmpty &&
         message.reactions.isEmpty &&
         !message.pinned) {
       return null;
@@ -101,6 +108,11 @@ class ChatMessageRow extends StatelessWidget {
                   ? null
                   : () => onAttachmentTap!(index),
             ),
+        for (final embed in message.embeds)
+          MessageEmbedCard(
+            embed: embed,
+            onTap: onEmbedTap == null ? null : () => onEmbedTap!(embed),
+          ),
         if (upload != null)
           Text(
             '보내지 못했어요. 눌러서 다시 보내거나 지울 수 있어요.',
