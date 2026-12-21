@@ -128,17 +128,19 @@ class ChannelWebhooksBloc
   ) {
     final id = event.webhookId;
     final isSecure = event.value;
-    final previous = _securityKeys[id];
-    final key = previous != null && previous.isSecure == isSecure
-        ? previous.key
-        : newClientMessageId();
-    _securityKeys[id] = (isSecure: isSecure, key: key);
     return _change(
       emit,
       id,
       failure: '보안 모드를 바꾸지 못했어요.',
       success: isSecure ? '보안 모드를 켰어요.' : '보안 모드를 껐어요.',
       request: () async {
+        // 잠금(busy)을 지난 뒤에 키를 고른다. 요청 중에 들어와 버려지는 이벤트가 보낸
+        // 요청의 키를 덮어쓰지 않게 하려는 것이다.
+        final previous = _securityKeys[id];
+        final key = previous != null && previous.isSecure == isSecure
+            ? previous.key
+            : newClientMessageId();
+        _securityKeys[id] = (isSecure: isSecure, key: key);
         try {
           final issued = await _repository.changeSecurityMode(
             channelId,
@@ -152,11 +154,9 @@ class ChannelWebhooksBloc
           }
           return issued.webhook;
         } catch (e) {
-          // 쿨다운이 끝난 뒤의 재시도는 새 키가 필요하다(서버 규칙). 409 는 키가 이미
-          // 다른 결과로 쓰였다는 뜻이라 역시 새 키로 보낸다.
-          if (e is WebhookModeCooldown || _isConflict(e)) {
-            _securityKeys.remove(id);
-          }
+          // 쿨다운 뒤의 재시도도 새 키가 필요하다(서버 규칙). WebhookModeCooldown 은
+          // DioException 이 아니라 여기서 함께 버려진다.
+          if (!keepsIdempotencyKey(e)) _securityKeys.remove(id);
           rethrow;
         }
       },
@@ -168,13 +168,13 @@ class ChannelWebhooksBloc
     Emitter<ChannelWebhooksState> emit,
   ) {
     final id = event.webhookId;
-    final key = _rotateKeys.putIfAbsent(id, newClientMessageId);
     return _change(
       emit,
       id,
       failure: '실행 URL을 새로 발급하지 못했어요.',
       success: '실행 URL을 새로 발급했어요. 연결한 서비스의 URL도 바꿔 주세요.',
       request: () async {
+        final key = _rotateKeys.putIfAbsent(id, newClientMessageId);
         try {
           final webhook = await _repository.rotateExecutionId(
             channelId,
@@ -184,7 +184,7 @@ class ChannelWebhooksBloc
           _rotateKeys.remove(id);
           return webhook;
         } catch (e) {
-          if (_isConflict(e)) _rotateKeys.remove(id);
+          if (!keepsIdempotencyKey(e)) _rotateKeys.remove(id);
           rethrow;
         }
       },
@@ -200,7 +200,12 @@ class ChannelWebhooksBloc
     failure: '웹훅을 삭제하지 못했어요.',
     success: '웹훅을 삭제했어요.',
     request: () async {
-      await _repository.deleteWebhook(channelId, event.webhookId);
+      try {
+        await _repository.deleteWebhook(channelId, event.webhookId);
+      } on DioException catch (e) {
+        // 다른 곳에서 이미 지웠다. 목록에서 빼면 원하는 결과와 같다.
+        if (e.response?.statusCode != 404) rethrow;
+      }
       return null;
     },
   );
@@ -229,7 +234,7 @@ class ChannelWebhooksBloc
       updated = await request();
     } catch (e, s) {
       Logger.e(failure, tag: 'Webhook', error: e, stackTrace: s);
-      _notify(_messageOf(e) ?? failure);
+      _notify(_messageOf(e, failure));
       final after = _data;
       if (after != null) {
         _emit(emit, after.webhooks, {...after.busy}..remove(id));
@@ -265,15 +270,12 @@ class ChannelWebhooksBloc
     if (!_messages.isClosed) _messages.add(message);
   }
 
-  static String? _messageOf(Object error) => switch (error) {
+  static String _messageOf(Object error, String fallback) => switch (error) {
     WebhookModeCooldown(:final retryAfterSeconds?) =>
       '보안 모드는 $retryAfterSeconds초 뒤에 다시 바꿀 수 있어요.',
     WebhookModeCooldown() => '보안 모드는 잠시 뒤에 다시 바꿀 수 있어요.',
-    _ => failureMessageOf(error),
+    _ => failureMessageOf(error, fallback)!,
   };
-
-  static bool _isConflict(Object error) =>
-      error is DioException && error.response?.statusCode == 409;
 
   @override
   Future<void> close() async {

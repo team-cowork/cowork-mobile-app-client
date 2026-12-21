@@ -1,5 +1,4 @@
 import 'package:cowork_design_system/design_system.dart';
-import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
@@ -44,8 +43,8 @@ class CreateWebhookSheet extends StatefulWidget {
     );
   }
 
-  /// 같은 요청을 다시 보내면 같은 키를 쓴다. 요청이 바뀌었거나, 409(키가 이미 다른
-  /// 결과로 쓰였거나 폐기됨)를 받으면 새 키를 만든다.
+  /// 같은 요청을 다시 보내면 같은 키를 쓴다. 요청이 바뀌었거나, 서버가 분명히 거절했으면
+  /// ([keepsIdempotencyKey] 가 false) 새 키를 만든다.
   static Future<IssuedWebhook> Function(CreateWebhookRequest) _idempotent(
     Future<IssuedWebhook> Function(CreateWebhookRequest request, String key)
     send,
@@ -56,8 +55,8 @@ class CreateWebhookSheet extends StatefulWidget {
       last = (request: request, key: key);
       try {
         return await send(request, key);
-      } on DioException catch (e) {
-        if (e.response?.statusCode == 409) last = null;
+      } catch (e) {
+        if (!keepsIdempotencyKey(e)) last = null;
         rethrow;
       }
     };

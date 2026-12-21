@@ -25,24 +25,32 @@ class WebhookDetailView extends StatelessWidget {
       listenWhen: (previous, current) =>
           current is AsyncSuccess<ChannelWebhooksData> &&
           current.data.webhookOf(webhookId) == null,
-      listener: (context, state) => Navigator.of(context).pop(),
+      // 뒤로 가기로 이미 나가는 중이거나 위에 다이얼로그가 떠 있으면 닫지 않는다. 두 번
+      // 닫혀 목록까지 사라지는 것을 막는다.
+      listener: (context, state) {
+        if (ModalRoute.of(context)?.isCurrent ?? false) {
+          Navigator.of(context).pop();
+        }
+      },
       builder: (context, state) {
         final data = switch (state) {
           AsyncSuccess(:final data) => data,
           _ => null,
         };
         final webhook = data?.webhookOf(webhookId);
-        return Scaffold(
-          appBar: CoworkAppBar.detail(
-            title: webhook?.name ?? '웹훅',
-            onBack: () => Navigator.of(context).pop(),
+        final busy = data?.busy.contains(webhookId) ?? false;
+        // 답을 기다리는 동안은 나가지 않는다. 나가면 Bloc 이 닫혀 새 비밀키를 놓친다.
+        return PopScope(
+          canPop: !busy,
+          child: Scaffold(
+            appBar: CoworkAppBar.detail(
+              title: webhook?.name ?? '웹훅',
+              onBack: () => Navigator.of(context).maybePop(),
+            ),
+            body: webhook == null
+                ? const SizedBox.shrink()
+                : _DetailBody(webhook: webhook, busy: busy),
           ),
-          body: webhook == null
-              ? const SizedBox.shrink()
-              : _DetailBody(
-                  webhook: webhook,
-                  busy: data!.busy.contains(webhookId),
-                ),
         );
       },
     );
@@ -101,9 +109,7 @@ class _DetailBody extends StatelessWidget {
                         allowEmpty: false,
                         singleLine: true,
                       );
-                      if (name != null &&
-                          name != webhook.name &&
-                          !bloc.isClosed) {
+                      if (name != null && name != webhook.name) {
                         bloc.add(ChannelWebhooksEvent.renamed(id, name));
                       }
                     },
@@ -163,7 +169,7 @@ class _DetailBody extends StatelessWidget {
       confirmLabel: '새로 발급',
       cancelLabel: '취소',
     );
-    if ((confirmed ?? false) && !bloc.isClosed) {
+    if (confirmed ?? false) {
       bloc.add(ChannelWebhooksEvent.urlRotated(webhook.id));
     }
   }
@@ -177,7 +183,7 @@ class _DetailBody extends StatelessWidget {
       cancelLabel: '취소',
       confirmColor: CoworkButtonColor.danger,
     );
-    if ((confirmed ?? false) && !bloc.isClosed) {
+    if (confirmed ?? false) {
       bloc.add(ChannelWebhooksEvent.deleted(webhook.id));
     }
   }

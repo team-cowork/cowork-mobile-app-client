@@ -146,6 +146,17 @@ class WebhookRepository {
   }
 }
 
+/// 멱등 요청이 [error] 로 실패했을 때 재시도에 같은 `Idempotency-Key` 를 써도 되는지.
+///
+/// 응답을 못 받았거나(서버가 처리했을 수도 있다) 5xx 면 같은 키로 다시 보내, 서버가 처리한
+/// 결과(비밀키 포함)를 다시 받게 한다. 그 밖의 거절(409 키 재사용·폐기, 쿨다운 등)은 같은
+/// 키로 보내도 같은 거절이 돌아올 수 있어 새 키를 쓴다.
+bool keepsIdempotencyKey(Object error) {
+  if (error is! DioException) return false;
+  final status = error.response?.statusCode;
+  return status == null || status >= 500;
+}
+
 /// 보안 모드를 바꾼 지 얼마 안 돼 서버가 다시 바꾸지 못하게 막았다.
 class WebhookModeCooldown implements Exception {
   const WebhookModeCooldown(this.retryAfterSeconds);

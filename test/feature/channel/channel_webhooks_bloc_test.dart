@@ -161,4 +161,61 @@ void main() {
 
     expect([for (final w in dataOf(bloc).webhooks) w.id], [2]);
   });
+
+  test('URL 재발급이 409 로 거절되면 다시 보낼 때 새 키를, 5xx 면 같은 키를 쓴다', () async {
+    final server = FakeWebhookServer(webhooks: [webhookJson()])
+      ..failing.add('POST $base/1/execution-id')
+      ..failure = (statusCode: 409, body: {'message': '폐기된 요청'});
+    final bloc = await loaded(server);
+
+    await run(bloc, const ChannelWebhooksEvent.urlRotated(1));
+    server.failure = (statusCode: 503, body: {'message': '준비 중'});
+    await run(bloc, const ChannelWebhooksEvent.urlRotated(1));
+    server.failing.clear();
+    await run(bloc, const ChannelWebhooksEvent.urlRotated(1));
+
+    final keys = server.keys.skip(1).toList();
+    expect(keys[0], isNot(keys[1]));
+    expect(keys[1], keys[2]);
+  });
+
+  test('이미 지워진 웹훅(404)을 지우면 목록에서 뺀다', () async {
+    final server = FakeWebhookServer(webhooks: [webhookJson()])
+      ..failing.add('DELETE $base/1')
+      ..failure = (statusCode: 404, body: {'message': '웹훅을 찾을 수 없습니다.'});
+    final bloc = await loaded(server);
+
+    await run(bloc, const ChannelWebhooksEvent.deleted(1));
+
+    expect(dataOf(bloc).webhooks, isEmpty);
+  });
+
+  test('같은 id 를 다시 더하면 겹치지 않고 바꾼다', () async {
+    final server = FakeWebhookServer(webhooks: [webhookJson()]);
+    final bloc = await loaded(server);
+    final first = dataOf(bloc).webhooks.single;
+
+    bloc.add(ChannelWebhooksEvent.added(first));
+    await Future<void>.delayed(Duration.zero);
+
+    expect(dataOf(bloc).webhooks, [first]);
+  });
+
+  test('답을 기다리는 중에 닫혀도 예외 없이 끝난다', () async {
+    final server = FakeWebhookServer(webhooks: [webhookJson()]);
+    final bloc = ChannelWebhooksBloc(webhookRepositoryOf(server), channelId: 1)
+      ..add(const ChannelWebhooksEvent.requested());
+    await bloc.stream.firstWhere((state) => state is AsyncSuccess);
+    final gate = Completer<void>();
+    server.gate = gate.future;
+
+    bloc.add(const ChannelWebhooksEvent.securityModeToggled(1, true));
+    await bloc.stream.firstWhere(
+      (s) => s is AsyncSuccess<ChannelWebhooksData> && s.data.busy.contains(1),
+    );
+    final closing = bloc.close();
+    gate.complete();
+
+    await expectLater(closing, completes);
+  });
 }
