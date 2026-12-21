@@ -138,6 +138,16 @@ class ChatView extends StatelessWidget {
                             projectId: projectId,
                           )
                         : null,
+                    onSearchIn: (group) => context.push(
+                      Uri(
+                        path: '/search',
+                        queryParameters: {
+                          'teamId': '$teamId',
+                          'projectId': '${group.projectId}',
+                          'projectName': group.name,
+                        },
+                      ).toString(),
+                    ),
                   ),
                 ),
               ),
@@ -486,6 +496,7 @@ class _ChannelList extends StatelessWidget {
     required this.channelGroups,
     required this.unreadCounts,
     this.onCreateChannelIn,
+    this.onSearchIn,
   });
 
   final List<ChannelGroup> channelGroups;
@@ -496,6 +507,9 @@ class _ChannelList extends StatelessWidget {
   /// 프로젝트 그룹 헤더의 `+` 를 눌렀을 때. 그 프로젝트 id 를 넘긴다.
   /// null 이면 `+` 를 두지 않는다.
   final ValueChanged<int>? onCreateChannelIn;
+
+  /// 프로젝트 그룹 헤더의 검색 버튼을 눌렀을 때. 그 프로젝트 그룹을 넘긴다.
+  final ValueChanged<ChannelGroup>? onSearchIn;
 
   @override
   Widget build(BuildContext context) {
@@ -511,6 +525,11 @@ class _ChannelList extends StatelessWidget {
                 // 프로젝트 밖 채널은 팀 메뉴의 `채널 만들기` 로 만든다.
                 onAdd: switch ((group.projectId, onCreateChannelIn)) {
                   (final projectId?, final create?) => () => create(projectId),
+                  _ => null,
+                },
+                // 프로젝트 밖 `채널` 그룹은 상단 검색으로 팀 전체에서 찾는다.
+                onSearch: switch ((group.projectId, onSearchIn)) {
+                  (_?, final search?) => () => search(group),
                   _ => null,
                 },
               ),
@@ -533,9 +552,12 @@ class _ChannelList extends StatelessWidget {
 
 /// 채널 목록의 그룹(카테고리) 헤더. 펼침/접힘 화살표와 그룹명을 표시한다.
 class _ChannelGroupHeader extends StatelessWidget {
-  const _ChannelGroupHeader({required this.label, this.onAdd});
+  const _ChannelGroupHeader({required this.label, this.onAdd, this.onSearch});
 
   final String label;
+
+  /// 이 그룹 안에서 메시지를 찾는다. 있으면 `+` 왼쪽에 돋보기를 둔다.
+  final VoidCallback? onSearch;
 
   /// 이 그룹에 채널을 만든다. 있으면 오른쪽 끝에 `+` 를 둔다.
   final VoidCallback? onAdd;
@@ -561,6 +583,22 @@ class _ChannelGroupHeader extends StatelessWidget {
               style: AppFont.itemCount.copyWith(color: AppColors.neutral300),
             ),
           ),
+          if (onSearch case final onSearch?)
+            Semantics(
+              label: '$label 에서 메시지 검색',
+              button: true,
+              child: InkWell(
+                onTap: onSearch,
+                customBorder: const CircleBorder(),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpacing.s8,
+                    vertical: AppSpacing.s4,
+                  ),
+                  child: AppIcon.search(size: 12),
+                ),
+              ),
+            ),
           if (onAdd case final onAdd?)
             Semantics(
               label: '$label 에 채널 만들기',
