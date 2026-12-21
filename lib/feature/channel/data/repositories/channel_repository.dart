@@ -150,6 +150,10 @@ class ChannelRepository {
     ),
   );
 
+  /// 채널 삭제. 채널의 모든 대화도 함께 지워진다.
+  Future<void> deleteChannel(int channelId) =>
+      _dio.delete<String>('/channels/$channelId');
+
   /// 채널을 읽을 수 있는 사용자. 서버가 사용자 id 만 줘서 이름은 따로 채운다.
   Future<List<ChannelMemberResponse>> fetchMembers(int channelId) async => [
     for (final json in unwrapListPayload(
