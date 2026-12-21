@@ -194,6 +194,11 @@ class FakeMessageGateway implements HttpClientAdapter {
             },
         ],
       }),
+      // 다른 사람 프로필(`GET /users/{id}`). 이름만 싣는다.
+      _ when path.startsWith('/user/users/') => _ok({
+        'id': int.parse(path.split('/').last),
+        'name': users[int.parse(path.split('/').last)] ?? '',
+      }),
       _ => ResponseBody.fromString('', 204),
     };
   }

@@ -45,8 +45,11 @@ class MembersView extends StatelessWidget {
                   for (final member in data.members)
                     _ChannelMemberTile(
                       member: member,
-                      onTap: () =>
-                          UserProfileSheet.show(context, member.profile.id),
+                      onTap: () => UserProfileSheet.show(
+                        context,
+                        member.profile.id,
+                        currentChannelId: channelId,
+                      ),
                     ),
                 ],
               ),

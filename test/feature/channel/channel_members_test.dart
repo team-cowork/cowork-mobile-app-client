@@ -193,7 +193,8 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(gateway.calls, contains('GET /user/users/2'));
-      expect(find.text('프로필'), findsOneWidget);
+      // 시트 제목은 불러오는 중·실패에도 보여, 읽어 온 뒤에만 보이는 버튼으로 확인한다.
+      expect(find.text('메시지 보내기'), findsOneWidget);
     });
 
     testWidgets('불러오지 못하면 에러 화면에서 다시 시도할 수 있다', (tester) async {

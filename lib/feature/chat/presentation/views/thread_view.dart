@@ -157,6 +157,7 @@ class _ThreadViewState extends State<ThreadView> {
                         onAuthorTap: UserProfileSheet.opener(
                           context,
                           conversation.thread.rootMessage.personId,
+                          currentChannelId: channelId,
                         ),
                         onAttachmentTap: (index) => _openAttachment(
                           conversation.thread.rootMessage,
@@ -208,6 +209,7 @@ class _ThreadViewState extends State<ThreadView> {
                               onAuthorTap: UserProfileSheet.opener(
                                 context,
                                 reply.personId,
+                                currentChannelId: channelId,
                               ),
                               onAttachmentTap: (index) =>
                                   _openAttachment(reply, index),
