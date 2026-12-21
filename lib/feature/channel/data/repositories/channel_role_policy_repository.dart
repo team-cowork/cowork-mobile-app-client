@@ -184,8 +184,10 @@ class ChannelRolePolicyRepository {
                 '',
           ),
         );
-      } on DioException {
-        // 작업은 이미 받아졌다. 요청 단계의 거절과 섞이지 않게 결과를 모른다고 알린다.
+      } on DioException catch (e) {
+        // 서버가 답했으면(4xx·5xx) 그 사유를 그대로 알린다. 연결이 끊긴 거면 작업은 이미
+        // 받아졌으므로 결과를 모른다고 알린다.
+        if (e.response != null) rethrow;
         throw const ChannelRolePolicyFailure(
           ChannelRolePolicyFailureKind.timedOut,
         );

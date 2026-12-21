@@ -17,8 +17,8 @@ part 'channel_role_policies_state.dart';
 /// 역할 기본값을 따르게 둔다.
 ///
 /// 바꾼 값은 먼저 화면에 보이고 서버에 보낸다. 서버는 역할 정책을 통째로 바꾸므로, 한
-/// 역할의 저장이 끝날 때까지 그 역할의 다른 변경은 받지 않는다. 실패하면 서버 정책을 다시
-/// 읽어 맞추고, 못 읽으면 이전 값으로 되돌린다.
+/// 역할의 저장이 끝날 때까지 그 역할의 다른 변경은 받지 않는다. 거절되면 서버 정책을 다시
+/// 읽어 맞추고, 못 읽으면 이전 값으로 되돌린다. 결과를 모르면(시간 초과) 그대로 둔다.
 class ChannelRolePoliciesBloc
     extends Bloc<ChannelRolePoliciesEvent, ChannelRolePoliciesState> {
   ChannelRolePoliciesBloc({
@@ -103,7 +103,20 @@ class ChannelRolePoliciesBloc
         error: e,
         stackTrace: s,
       );
-      // 작업이 늦게 끝났을 수 있어 서버 값을 믿는다. 못 읽으면 보내기 전 값으로 돌린다.
+      // 결과를 모르면 늦게 반영될 수 있어 보낸 값을 그대로 둔다.
+      if (e is ChannelRolePolicyFailure &&
+          e.kind == ChannelRolePolicyFailureKind.timedOut) {
+        if (isClosed) return;
+        _replace(
+          emit,
+          role.roleId,
+          sending,
+          saving: false,
+          error: _failureMessageOf(e),
+        );
+        return;
+      }
+      // 거절됐으면 서버 값을 다시 읽어 맞춘다. 못 읽으면 보내기 전 값으로 돌린다.
       final server = await _serverOverrides();
       if (isClosed) return;
       _replace(

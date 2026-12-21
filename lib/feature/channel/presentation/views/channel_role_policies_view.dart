@@ -154,7 +154,16 @@ class _RolePolicyPage extends StatelessWidget {
                     ),
                   )
                 else
-                  const Expanded(child: Center(child: CoworkLoadingPane())),
+                  Expanded(
+                    child: Center(
+                      child: Text(
+                        '역할을 찾을 수 없어요.',
+                        style: AppFont.subtextM.copyWith(
+                          color: AppColors.neutral300,
+                        ),
+                      ),
+                    ),
+                  ),
               ],
             );
           },
@@ -198,7 +207,10 @@ class _RolePolicyBody extends StatelessWidget {
                   _PermissionRow(
                     permission: permission,
                     value: role.overrideOf(permission.key),
-                    roleAllows: role.basePermissions[permission.key] == true,
+                    // 관리자 역할은 채널 권한 제한을 받지 않아 모든 권한이 허용이다.
+                    roleAllows:
+                        role.basePermissions[permission.key] == true ||
+                        role.basePermissions['administrator'] == true,
                     enabled: !saving,
                     onChanged: (value) => bloc.add(
                       ChannelRolePoliciesEvent.overrideChanged(

@@ -198,6 +198,16 @@ void main() {
       expect(_data(failed).settings.name, '백엔드');
     });
 
+    test('DM 채널이면 팀 권한을 읽지 않고 권한 메뉴를 숨긴다', () async {
+      final gateway = FakeMessageGateway()..channel.remove('teamId');
+      final access = FakeTeamAccessServer(permissions: {'manage_roles': true});
+      final bloc = await _loaded(gateway, access);
+      addTearDown(bloc.close);
+
+      expect(_data(bloc).settings.canManageRoles, isFalse);
+      expect(access.calls, isEmpty);
+    });
+
     test('불러오기가 실패하면 실패 상태가 된다', () async {
       final gateway = FakeMessageGateway()..failing = 'GET $_notificationPath';
       final bloc = _bloc(gateway)..add(const ChannelSettingsEvent.requested());

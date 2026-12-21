@@ -170,7 +170,7 @@ void main() {
 
     test('결과를 읽다 연결이 끊기면 결과를 모른다고 실패한다', () async {
       final server = FakePolicyServer()
-        ..failing.add('GET $_policyPath/operations/op-1');
+        ..disconnected.add('GET $_policyPath/operations/op-1');
 
       await expectLater(
         policyRepositoryOf(server).savePolicy(10, 3, {'message_pin': true}),
@@ -181,6 +181,17 @@ void main() {
             ChannelRolePolicyFailureKind.timedOut,
           ),
         ),
+      );
+    });
+
+    test('결과를 읽다 서버가 거절하면 DioException 그대로 던진다', () async {
+      final server = FakePolicyServer()
+        ..failing.add('GET $_policyPath/operations/op-1')
+        ..statusCode = 404;
+
+      await expectLater(
+        policyRepositoryOf(server).savePolicy(10, 3, {'message_pin': true}),
+        throwsA(isA<DioException>()),
       );
     });
 
@@ -345,7 +356,7 @@ void main() {
       expect(server.calls.last, 'GET /channel/channels/10/role-policies');
     });
 
-    test('끝나지 않으면 다시 확인하라고 알린다', () async {
+    test('끝나지 않으면 보낸 값을 두고 다시 확인하라고 알린다', () async {
       final server = FakePolicyServer()..finalStatus = 'PENDING';
       final bloc = ChannelRolePoliciesBloc(
         channelId: 10,
@@ -370,10 +381,14 @@ void main() {
             s.data.errorMessage != null,
       );
 
+      final data = (failed as AsyncSuccess<ChannelRolePoliciesData>).data;
+      expect(data.errorMessage, '권한 변경이 아직 끝나지 않았어요. 잠시 후 다시 확인해 주세요.');
+      // 늦게 반영될 수 있어 보낸 값을 그대로 둔다.
       expect(
-        (failed as AsyncSuccess<ChannelRolePoliciesData>).data.errorMessage,
-        '권한 변경이 아직 끝나지 않았어요. 잠시 후 다시 확인해 주세요.',
+        data.roleOf(3)!.overrideOf('message_send'),
+        PermissionOverride.deny,
       );
+      expect(data.savingRoleIds, isEmpty);
     });
 
     test('다시 읽기도 실패하면 보내기 전 값으로 돌린다', () async {
@@ -490,6 +505,24 @@ void main() {
       Navigator.of(tester.element(find.text('메시지 보내기'))).pop();
       await tester.pumpAndSettle();
       expect(find.text('1개 변경'), findsNWidgets(2));
+    });
+
+    testWidgets('관리자 역할은 기본값이 모두 허용으로 보인다', (tester) async {
+      final server = FakePolicyServer();
+      server.roles = [
+        {
+          'id': 5,
+          'name': '관리자',
+          'permissions': {'administrator': true, 'message_send': false},
+        },
+      ];
+      await pumpView(tester, server);
+
+      await tester.tap(find.text('관리자'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('기본(허용)'), findsNWidgets(2));
+      expect(find.text('기본(거부)'), findsNothing);
     });
 
     testWidgets('바꾸기가 실패하면 사유를 알린다', (tester) async {

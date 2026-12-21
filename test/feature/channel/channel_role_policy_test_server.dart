@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:cowork_app/feature/channel/data/repositories/channel_repository.dart';
@@ -71,6 +72,9 @@ class FakePolicyServer implements HttpClientAdapter {
   /// 정책 작업 요청마다 보낸 `Idempotency-Key`.
   final idempotencyKeys = <String?>[];
 
+  /// 이 요청들은 응답 없이 연결이 끊긴다.
+  final disconnected = <String>{};
+
   /// 이 요청들에는 [statusCode] 와 서버 사유로 실패한다.
   final failing = <String>{};
   int statusCode = 403;
@@ -101,6 +105,7 @@ class FakePolicyServer implements HttpClientAdapter {
     final call = '${options.method} $path';
     calls.add(uri.hasQuery ? '$call?${uri.query}' : call);
     if (bytes.isNotEmpty) bodies[call] = jsonDecode(utf8.decode(bytes));
+    if (disconnected.contains(call)) throw const SocketException('연결 끊김');
     if (failing.contains(call)) {
       return _json({'message': '서버가 거절했다'}, statusCode);
     }
@@ -239,6 +244,9 @@ class FakeTeamAccessServer implements HttpClientAdapter {
   /// true 면 모든 요청에 500 을 준다.
   bool failing = false;
 
+  /// 받은 요청.
+  final calls = <String>[];
+
   @override
   Future<ResponseBody> fetch(
     RequestOptions options,
@@ -247,6 +255,7 @@ class FakeTeamAccessServer implements HttpClientAdapter {
   ) async {
     final call =
         '${options.method} ${options.uri.path.replaceFirst('/api', '')}';
+    calls.add(call);
     if (failing) return ResponseBody.fromString('', 500);
     final data = switch (call) {
       'GET /team/teams/1' => {'id': 1, 'name': '팀', 'ownerId': ownerId},
