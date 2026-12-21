@@ -5,6 +5,7 @@ import 'package:cowork_app/feature/channel/presentation/views/chat_view.dart';
 import 'package:cowork_app/feature/notifications/data/repositories/notification_repository.dart';
 import 'package:cowork_app/feature/notifications/presentation/views/notifications_view.dart';
 import 'package:cowork_app/shared/widgets/unread_count_badge.dart';
+import 'package:cowork_app/feature/team/data/pending_invite.dart';
 import 'package:cowork_design_system/design_system.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -453,6 +454,7 @@ void main() {
           RepositoryProvider.value(value: projectRepositoryOf(server)),
           RepositoryProvider.value(value: channelUnreadRepositoryOf(server)),
           RepositoryProvider<ChatSocket>.value(value: FakeChatSocket()),
+          RepositoryProvider.value(value: PendingInvite()),
           RepositoryProvider.value(value: notifications),
         ],
         child: MaterialApp.router(

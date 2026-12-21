@@ -27,6 +27,7 @@ import 'package:cowork_app/feature/search/data/repositories/search_repository.da
 import 'package:cowork_app/feature/search/presentation/widgets/clear_recent_search_on_logout.dart';
 import 'package:cowork_app/feature/setting/data/preference_repository.dart';
 import 'package:cowork_app/feature/setting/data/push_repository.dart';
+import 'package:cowork_app/feature/team/data/pending_invite.dart';
 import 'package:cowork_app/feature/team/data/repositories/team_repository.dart';
 import 'package:cowork_design_system/design_system.dart';
 import 'package:firebase_core/firebase_core.dart';
@@ -116,6 +117,11 @@ class CoworkApp extends StatelessWidget {
           create: (context) => SearchRepository(context.read<AuthRepository>()),
         ),
         RepositoryProvider(create: (_) => RecentSearchRepository()),
+        // 초대 링크로 받은 코드. 라우터가 받아 두고 홈이 참여 시트로 꺼내 쓴다.
+        RepositoryProvider(
+          create: (_) => PendingInvite(),
+          dispose: (invite) => invite.dispose(),
+        ),
         // 채팅 서버 소켓 연결은 앱에 하나만 두고 화면들이 나눠 쓴다.
         RepositoryProvider(
           create: (context) => ChatSocket(context.read<AuthRepository>()),
