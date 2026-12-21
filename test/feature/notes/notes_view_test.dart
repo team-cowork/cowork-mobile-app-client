@@ -1,6 +1,6 @@
 import 'package:cowork_app/feature/notes/presentation/views/notes_view.dart';
-import 'package:cowork_app/feature/profile/data/profile_store.dart';
 import 'package:cowork_app/feature/notes/presentation/widgets/note_choice_chip.dart';
+import 'package:cowork_app/feature/profile/data/profile_store.dart';
 import 'package:cowork_design_system/design_system.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -217,6 +217,7 @@ void main() {
 
       expect(find.text('회의록을 불러오지 못했어요'), findsOneWidget);
       expect(find.text('아직 회의록이 없어요'), findsNothing);
+      expect(find.byTooltip('새 노트'), findsNothing);
     });
 
     testWidgets('새 노트는 채널을 고르지 않고 이 채널에 만든 뒤 목록을 다시 읽는다', (tester) async {
@@ -274,6 +275,30 @@ void main() {
             .widget<CoworkButton>(find.widgetWithText(CoworkButton, '노트 만들기'))
             .enabled,
         isFalse,
+      );
+    });
+
+    testWidgets('내 회의록을 밀어 지우면 이 채널만 다시 읽는다', (tester) async {
+      await pumpChannel(tester, 10);
+      server.requests.clear();
+
+      await tester.drag(find.text(_mine), const Offset(-500, 0));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('삭제'));
+      await tester.pumpAndSettle();
+      await tester.pump(const Duration(milliseconds: 1));
+      await tester.pumpAndSettle();
+
+      expect(find.text(_mine), findsNothing);
+      expect(
+        [
+          for (final (method, path, _) in server.requests)
+            if (!path.startsWith('/user/')) '$method $path',
+        ],
+        [
+          'DELETE /channel/channels/10/meeting-notes/1',
+          'GET /channel/channels/10/meeting-notes',
+        ],
       );
     });
 

@@ -51,7 +51,8 @@ class NotesRepository {
   final TeamRepository _teams;
   final ChannelRepository _channels;
 
-  /// 내 팀 회의록 채널의 회의록을 최신순으로 모아 온다.
+  /// 회의록을 최신순으로 준다. [channelId] 가 없으면 내 팀 회의록 채널의 회의록을
+  /// 모두 모은다.
   ///
   /// 일반 채널에 물어도 서버는 빈 목록을 주므로, 요청을 아끼려고 회의록 채널만 읽는다.
   ///

@@ -34,6 +34,9 @@ class NotesView extends StatelessWidget {
   /// 이 채널의 회의록만 본다. null 이면 회의록 탭이다.
   final int? channelId;
 
+  /// 목록 끝 여백. 버튼(56)과 그 아래 여백(16)을 비켜 간다.
+  static const _fabClearance = 88.0;
+
   @override
   Widget build(BuildContext context) {
     return BlocScaffold<NotesBloc, List<Note>>(
@@ -54,14 +57,19 @@ class NotesView extends StatelessWidget {
               ],
             )
           : null,
+      // 목록을 읽었을 때만 띄운다. 못 읽은 채널이면 시트도 같은 이유로 실패한다.
       floatingActionButton: switch (channelId) {
         final channelId? => Builder(
-          builder: (context) => FloatingActionButton(
-            backgroundColor: AppColors.red400,
-            shape: const CircleBorder(),
-            tooltip: '새 노트',
-            onPressed: () => _createNote(context, channelId: channelId),
-            child: AppIcon.plus(size: 26),
+          builder: (context) => BlocBuilder<NotesBloc, NotesState>(
+            builder: (context, state) => state is AsyncSuccess<List<Note>>
+                ? FloatingActionButton(
+                    backgroundColor: AppColors.red400,
+                    shape: const CircleBorder(),
+                    tooltip: '새 노트',
+                    onPressed: () => _createNote(context, channelId: channelId),
+                    child: AppIcon.plus(size: 26),
+                  )
+                : const SizedBox.shrink(),
           ),
         ),
         null => null,
@@ -92,11 +100,12 @@ class NotesView extends StatelessWidget {
                 )
               : ListView.separated(
                   physics: const AlwaysScrollableScrollPhysics(),
-                  padding: const EdgeInsets.fromLTRB(
+                  // 채널 화면에서는 마지막 카드가 `새 노트` 버튼에 가리지 않게 띄운다.
+                  padding: EdgeInsets.fromLTRB(
                     AppSpacing.s16,
                     AppSpacing.s12,
                     AppSpacing.s16,
-                    AppSpacing.s16,
+                    channelId == null ? AppSpacing.s16 : _fabClearance,
                   ),
                   itemCount: notes.length,
                   separatorBuilder: (_, __) =>
