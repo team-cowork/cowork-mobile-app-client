@@ -1,5 +1,6 @@
 import 'package:go_router/go_router.dart';
 
+import '../feature/channel/presentation/views/channel_role_policies_view.dart';
 import '../feature/channel/presentation/views/channel_settings_view.dart';
 import '../feature/channel/presentation/views/members_view.dart';
 import '../feature/chat/presentation/views/channel_view.dart';
@@ -56,6 +57,11 @@ final channelRoute = GoRoute(
       path: 'settings',
       builder: (context, state) =>
           ChannelSettingsView(channelId: _channelIdOf(state)!),
+    ),
+    GoRoute(
+      path: 'permissions',
+      builder: (context, state) =>
+          ChannelRolePoliciesView(channelId: _channelIdOf(state)!),
     ),
     // 고른 메시지 id 를 돌려주며 닫힌다.
     GoRoute(
