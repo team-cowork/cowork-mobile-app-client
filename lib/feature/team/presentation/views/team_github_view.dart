@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../../../core/utils/async_state.dart';
 import '../../../../core/utils/command_bloc.dart';
+import '../../../../core/utils/logger.dart';
 import '../../../../shared/utils/external_url.dart';
 import '../../../../shared/widgets/base_scaffold.dart';
 import '../../../../shared/widgets/settings_header.dart';
@@ -45,7 +46,20 @@ class TeamGithubView extends StatelessWidget {
           listener: (context, state) async {
             switch (state) {
               case AsyncSuccess(:final data):
-                if (!await openUrl(data) && context.mounted) {
+                final bool opened;
+                try {
+                  opened = await openUrl(data);
+                } catch (e, s) {
+                  Logger.e(
+                    '설치 페이지 열기 실패',
+                    tag: 'TeamGithub',
+                    error: e,
+                    stackTrace: s,
+                  );
+                  if (context.mounted) _showSnackBar(context, '브라우저를 열지 못했어요.');
+                  return;
+                }
+                if (!opened && context.mounted) {
                   _showSnackBar(context, '브라우저를 열지 못했어요.');
                 }
               case AsyncFailure(:final message):

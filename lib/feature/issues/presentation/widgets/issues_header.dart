@@ -5,11 +5,15 @@ class IssuesHeader extends StatelessWidget {
   const IssuesHeader({
     required this.projectLabel,
     this.onSearchTap,
+    this.onReposTap,
     super.key,
   });
 
   final String projectLabel;
   final VoidCallback? onSearchTap;
+
+  /// `저장소 관리` 를 눌렀을 때. null 이면 버튼을 숨긴다.
+  final VoidCallback? onReposTap;
 
   @override
   Widget build(BuildContext context) {
@@ -38,10 +42,22 @@ class IssuesHeader extends StatelessWidget {
               ],
             ),
           ),
-          GestureDetector(
-            onTap: onSearchTap,
-            child: AppIcon.search(size: 22),
-          ),
+          if (onReposTap != null) ...[
+            Semantics(
+              button: true,
+              label: '저장소 관리',
+              child: GestureDetector(
+                onTap: onReposTap,
+                child: const Icon(
+                  AppIcon.settings,
+                  size: 22,
+                  color: AppColors.neutral300,
+                ),
+              ),
+            ),
+            const SizedBox(width: AppSpacing.s16),
+          ],
+          GestureDetector(onTap: onSearchTap, child: AppIcon.search(size: 22)),
         ],
       ),
     );

@@ -16,6 +16,7 @@ T _$identity<T>(T value) => value;
 mixin _$ProjectResponse {
 
  int get id; String get name;/// 프로젝트가 속한 팀. 저장소 연결 화면이 팀 GitHub App 설치와 채널 목록에 쓴다.
+/// 서버는 늘 주지만, 이슈 탭이 같은 모델을 쓰고 이 값이 없어도 동작하게 nullable 로 둔다.
  int? get teamId;
 /// Create a copy of ProjectResponse
 /// with the given fields replaced by the non-null parameter values.
@@ -218,6 +219,7 @@ class _ProjectResponse implements ProjectResponse {
 @override final  int id;
 @override@JsonKey() final  String name;
 /// 프로젝트가 속한 팀. 저장소 연결 화면이 팀 GitHub App 설치와 채널 목록에 쓴다.
+/// 서버는 늘 주지만, 이슈 탭이 같은 모델을 쓰고 이 값이 없어도 동작하게 nullable 로 둔다.
 @override final  int? teamId;
 
 /// Create a copy of ProjectResponse

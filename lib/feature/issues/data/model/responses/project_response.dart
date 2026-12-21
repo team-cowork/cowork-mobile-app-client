@@ -11,6 +11,7 @@ abstract class ProjectResponse with _$ProjectResponse {
     @Default('') String name,
 
     /// 프로젝트가 속한 팀. 저장소 연결 화면이 팀 GitHub App 설치와 채널 목록에 쓴다.
+    /// 서버는 늘 주지만, 이슈 탭이 같은 모델을 쓰고 이 값이 없어도 동작하게 nullable 로 둔다.
     int? teamId,
   }) = _ProjectResponse;
 

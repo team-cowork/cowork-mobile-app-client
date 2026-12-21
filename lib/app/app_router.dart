@@ -6,8 +6,11 @@ import '../feature/chat/presentation/views/channel_view.dart';
 import '../feature/chat/presentation/views/dm_list_view.dart';
 import '../feature/chat/presentation/views/pinned_messages_view.dart';
 import '../feature/chat/presentation/views/thread_view.dart';
+import '../feature/issues/data/model/responses/project_response.dart';
 import '../feature/issues/domain/issue_detail_args.dart';
+import '../feature/issues/presentation/views/github_projects_view.dart';
 import '../feature/issues/presentation/views/issue_detail_view.dart';
+import '../feature/issues/presentation/views/project_github_repos_view.dart';
 import '../feature/notes/domain/note.dart';
 import '../feature/notes/domain/note_draft.dart';
 import '../feature/notes/domain/note_template.dart';
@@ -133,6 +136,16 @@ final GoRouter appRouter = GoRouter(
       path: '/issues/detail',
       builder: (context, state) =>
           IssueDetailView(args: state.extra! as IssueDetailArgs),
+    ),
+    // 이슈 탭 `저장소 관리`. 프로젝트를 고르면 그 프로젝트의 저장소 화면으로 간다.
+    GoRoute(
+      path: '/issues/repos',
+      builder: (context, state) => const GithubProjectsView(),
+    ),
+    GoRoute(
+      path: '/issues/repos/project',
+      builder: (context, state) =>
+          ProjectGithubReposView(project: state.extra! as ProjectResponse),
     ),
     GoRoute(path: '/dm', builder: (context, state) => const DmListView()),
     // 팀을 지우면 true 로 닫힌다. id 가 숫자가 아니면 홈으로 보낸다.
