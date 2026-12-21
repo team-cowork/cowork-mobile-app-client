@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:cowork_app/core/network/chat_socket.dart';
 import 'package:cowork_app/feature/channel/data/repositories/channel_repository.dart';
+import 'package:cowork_app/feature/channel/data/repositories/shared_account_repository.dart';
 import 'package:cowork_app/feature/chat/data/repositories/message_repository.dart';
 import 'package:cowork_app/feature/chat/presentation/views/channel_view.dart';
 import 'package:cowork_app/feature/chat/presentation/views/pinned_messages_view.dart';
@@ -16,6 +17,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 
 import '../channel/chat_test_server.dart';
+import '../channel/shared_account_test_server.dart';
 import 'channel_message_test_server.dart';
 
 void main() {
@@ -43,6 +45,9 @@ void main() {
             ),
           ),
           RepositoryProvider.value(value: chatFileRepositoryOf(gateway)),
+          RepositoryProvider<SharedAccountRepository>.value(
+            value: sharedAccountRepositoryOf(FakeSharedAccountServer()),
+          ),
           RepositoryProvider.value(
             value: ProfileRepository.withDio(messageDio(gateway, 'user')),
           ),
@@ -371,6 +376,17 @@ void main() {
       await pumpChannel(tester, gateway);
 
       expect(messageText('남의 메시지'), findsOneWidget);
+      expect(find.text('메시지를 입력하세요'), findsNothing);
+    });
+
+    testWidgets('계정 공유 채널은 공유 계정 목록을 보이고 입력창은 없다', (tester) async {
+      final gateway = FakeMessageGateway(messages: [otherMessage]);
+      gateway.channel['viewType'] = 'ACCOUNT_SHARE';
+      await pumpChannel(tester, gateway);
+
+      expect(find.text('team@cowork.dev'), findsOneWidget);
+      expect(find.text('계정 등록'), findsOneWidget);
+      expect(messageText('남의 메시지'), findsNothing);
       expect(find.text('메시지를 입력하세요'), findsNothing);
     });
 

@@ -17,6 +17,7 @@ import '../../../../shared/utils/external_url.dart';
 import '../../../../shared/utils/file_picking.dart';
 import '../../../../shared/widgets/bloc_scaffold.dart';
 import '../../../channel/data/repositories/channel_repository.dart';
+import '../../../channel/presentation/widgets/account_share_channel_body.dart';
 import '../../../channel/domain/enums/channel_type.dart';
 import '../../../profile/data/repositories/profile_repository.dart';
 import '../../data/repositories/chat_file_repository.dart';
@@ -149,9 +150,17 @@ class ChannelView extends StatelessWidget {
                     child: _MessageList(data: data, openUrl: openUrl),
                   ),
                 ],
+                // 계정 공유 채널은 팀이 같이 쓰는 계정을 모아 보인다.
+                ChannelType.accountShare => [
+                  Expanded(
+                    child: AccountShareChannelBody(
+                      channelId: channelId,
+                      openUrl: openUrl,
+                    ),
+                  ),
+                ],
                 // 종류를 모두 적어, 새 종류가 생기면 어디에 보일지 컴파일 단계에서 정하게 한다.
                 ChannelType.file ||
-                ChannelType.accountShare ||
                 ChannelType.meetingNote ||
                 ChannelType.voice => const [
                   Expanded(child: _UnsupportedChannel()),
@@ -208,7 +217,7 @@ class ChannelView extends StatelessWidget {
   }
 }
 
-/// 앱에서 아직 열 수 없는 종류(파일·계정 공유·회의록·음성)의 채널 본문.
+/// 앱에서 아직 열 수 없는 종류(파일·회의록·음성)의 채널 본문.
 class _UnsupportedChannel extends StatelessWidget {
   const _UnsupportedChannel();
 
