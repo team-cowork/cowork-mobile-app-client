@@ -71,6 +71,9 @@ class FakeMessageGateway implements HttpClientAdapter {
     {'userId': 3, 'role': 'MEMBER', 'roles': <Map<String, dynamic>>[]},
   ];
 
+  /// 계정 1 이 차단한 사용자 id. 차단·해제 요청이 바꾼다.
+  final blockedIds = <int>{};
+
   /// 사용자 id 별 닉네임. 이름(`users`)이 비어 있을 때 쓴다.
   final nicknames = <int, String>{};
 
@@ -141,7 +144,15 @@ class FakeMessageGateway implements HttpClientAdapter {
       return _json({'message': message}, status);
     }
 
+    if (path.startsWith('/chat/chat/block/')) {
+      final id = int.parse(path.split('/').last);
+      if (options.method == 'POST') blockedIds.add(id);
+      if (options.method == 'DELETE') blockedIds.remove(id);
+      return ResponseBody.fromString('', 204);
+    }
+
     return switch (call) {
+      'GET /chat/chat/block' => _ok(blockedIds.toList()),
       'GET /channel/channels/10' => _ok(channel),
       'PATCH /channel/channels/10' => _ok(channel..addAll(bodies[call]!)),
       'GET /preference/preferences/account/1/channels/10/notification' => _ok(
