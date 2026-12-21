@@ -138,6 +138,8 @@ class ChatView extends StatelessWidget {
                             projectId: projectId,
                           )
                         : null,
+                    onOpenProject: (projectId) =>
+                        _openProjectSettings(context, projectId),
                   ),
                 ),
               ),
@@ -195,6 +197,22 @@ class ChatView extends StatelessWidget {
     } else {
       // 설정 화면은 바꾸는 즉시 저장해 돌아올 때 따로 결과를 주지 않는다.
       bloc.add(const ChannelListEvent.teamsRefreshed());
+    }
+  }
+
+  /// 프로젝트 설정 화면을 연다. 돌아오면 이름이 바뀌었거나 지워졌을 수 있어 프로젝트
+  /// 목록을 다시 읽는다. 소켓 `project:*` 가 와도 다시 읽지만, 끊겨 있을 때를 위해서다.
+  static Future<void> _openProjectSettings(
+    BuildContext context,
+    int projectId,
+  ) async {
+    final bloc = context.read<ChannelListBloc>();
+    final messenger = ScaffoldMessenger.of(context);
+    final deleted = await context.push<bool>('/projects/$projectId/settings');
+    if (bloc.isClosed) return;
+    bloc.add(const ChannelListEvent.projectsRefreshed());
+    if (deleted == true) {
+      messenger.showSnackBar(const SnackBar(content: Text('프로젝트를 삭제했어요.')));
     }
   }
 
@@ -486,6 +504,7 @@ class _ChannelList extends StatelessWidget {
     required this.channelGroups,
     required this.unreadCounts,
     this.onCreateChannelIn,
+    this.onOpenProject,
   });
 
   final List<ChannelGroup> channelGroups;
@@ -496,6 +515,9 @@ class _ChannelList extends StatelessWidget {
   /// 프로젝트 그룹 헤더의 `+` 를 눌렀을 때. 그 프로젝트 id 를 넘긴다.
   /// null 이면 `+` 를 두지 않는다.
   final ValueChanged<int>? onCreateChannelIn;
+
+  /// 프로젝트 그룹 헤더를 길게 눌렀을 때. 그 프로젝트 id 를 넘긴다.
+  final ValueChanged<int>? onOpenProject;
 
   @override
   Widget build(BuildContext context) {
@@ -511,6 +533,11 @@ class _ChannelList extends StatelessWidget {
                 // 프로젝트 밖 채널은 팀 메뉴의 `채널 만들기` 로 만든다.
                 onAdd: switch ((group.projectId, onCreateChannelIn)) {
                   (final projectId?, final create?) => () => create(projectId),
+                  _ => null,
+                },
+                // 프로젝트 밖 `채널` 그룹에는 설정이 없다.
+                onLongPress: switch ((group.projectId, onOpenProject)) {
+                  (final projectId?, final open?) => () => open(projectId),
                   _ => null,
                 },
               ),
@@ -533,16 +560,23 @@ class _ChannelList extends StatelessWidget {
 
 /// 채널 목록의 그룹(카테고리) 헤더. 펼침/접힘 화살표와 그룹명을 표시한다.
 class _ChannelGroupHeader extends StatelessWidget {
-  const _ChannelGroupHeader({required this.label, this.onAdd});
+  const _ChannelGroupHeader({
+    required this.label,
+    this.onAdd,
+    this.onLongPress,
+  });
 
   final String label;
 
   /// 이 그룹에 채널을 만든다. 있으면 오른쪽 끝에 `+` 를 둔다.
   final VoidCallback? onAdd;
 
+  /// 헤더를 길게 눌렀을 때. 프로젝트 그룹이면 프로젝트 설정을 연다.
+  final VoidCallback? onLongPress;
+
   @override
   Widget build(BuildContext context) {
-    return Padding(
+    final header = Padding(
       padding: const EdgeInsets.fromLTRB(
         AppSpacing.s12,
         AppSpacing.s12,
@@ -580,6 +614,11 @@ class _ChannelGroupHeader extends StatelessWidget {
             ),
         ],
       ),
+    );
+    if (onLongPress == null) return header;
+    return Semantics(
+      onLongPressHint: '프로젝트 설정',
+      child: InkWell(onLongPress: onLongPress, child: header),
     );
   }
 }

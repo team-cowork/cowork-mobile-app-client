@@ -577,6 +577,28 @@ void main() {
       });
     });
 
+    test('프로젝트 설정에서 돌아오면 프로젝트 목록만 다시 읽는다', () async {
+      final server = serverWithProjects();
+      final bloc = await _loaded(server);
+      addTearDown(bloc.close);
+      server.requests.clear();
+
+      // 소켓 없이도 설정에서 바꾼 이름과 지운 프로젝트가 반영된다.
+      server.projects[1] = [
+        {'id': 6, 'name': '백엔드'},
+        {'id': 7, 'name': '빈 프로젝트'},
+      ];
+      bloc.add(const ChannelListEvent.projectsRefreshed());
+      await pumpEventQueue();
+
+      expect(server.requests, ['GET /project/projects']);
+      expect(groupsOf(bloc), {
+        '백엔드': [11],
+        '빈 프로젝트': <int>[],
+        '채널': [10, 12, 13],
+      });
+    });
+
     test('channel:updated 의 projectId 로 채널을 다른 그룹으로 옮긴다', () async {
       final socket = FakeChatSocket();
       final bloc = await _loaded(serverWithProjects(), socket: socket);

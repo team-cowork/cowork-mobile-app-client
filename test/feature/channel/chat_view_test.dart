@@ -500,4 +500,77 @@ void main() {
     expect(find.text('초대받은 팀'), findsOneWidget);
     expect(find.text('아직 속한 팀이 없어요'), findsNothing);
   });
+
+  group('프로젝트 설정', () {
+    /// 프로젝트 5(앱)가 있는 홈. 설정 화면 자리에는 결과를 골라 닫는 화면을 둔다.
+    Future<FakeChatServer> pumpWithProject(WidgetTester tester) async {
+      final server = FakeChatServer()
+        ..projects[1] = [
+          {'id': 5, 'name': '앱'},
+        ];
+      final router = GoRouter(
+        routes: [
+          GoRoute(
+            path: '/',
+            builder: (_, _) => const ChatView(),
+            routes: [
+              GoRoute(
+                path: 'projects/:projectId/settings',
+                builder: (context, state) => Scaffold(
+                  body: Column(
+                    children: [
+                      Text('프로젝트 ${state.pathParameters['projectId']} 설정'),
+                      TextButton(
+                        onPressed: () => context.pop(true),
+                        child: const Text('지우고 닫기'),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
+      );
+      addTearDown(router.dispose);
+      await tester.pumpWidget(
+        chatTestApp(server, router: router, theme: AppTheme.dark()),
+      );
+      await tester.pumpAndSettle();
+      return server;
+    }
+
+    testWidgets('프로젝트 그룹 이름을 길게 누르면 그 프로젝트 설정을 연다', (tester) async {
+      await pumpWithProject(tester);
+
+      await tester.longPress(find.text('앱'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('프로젝트 5 설정'), findsOneWidget);
+    });
+
+    testWidgets('채널 그룹은 길게 눌러도 설정을 열지 않는다', (tester) async {
+      await pumpWithProject(tester);
+
+      await tester.longPress(find.text('채널'));
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('설정'), findsNothing);
+    });
+
+    testWidgets('프로젝트를 지우고 돌아오면 알리고 프로젝트 목록을 다시 읽는다', (tester) async {
+      final server = await pumpWithProject(tester);
+      await tester.longPress(find.text('앱'));
+      await tester.pumpAndSettle();
+      server.projects[1] = [];
+      server.requests.clear();
+
+      await tester.tap(find.text('지우고 닫기'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('프로젝트를 삭제했어요.'), findsOneWidget);
+      expect(server.requests, contains('GET /project/projects'));
+      expect(find.text('앱'), findsNothing);
+    });
+  });
 }

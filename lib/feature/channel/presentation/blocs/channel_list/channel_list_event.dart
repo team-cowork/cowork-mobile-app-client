@@ -22,6 +22,10 @@ sealed class ChannelListEvent extends Equatable {
   const factory ChannelListEvent.projectAdded(ProjectSummaryResponse project) =
       ChannelListProjectAdded;
 
+  /// 프로젝트 설정에서 돌아왔다. 프로젝트 이름이 바뀌었거나 프로젝트가 지워졌을 수 있다.
+  const factory ChannelListEvent.projectsRefreshed() =
+      ChannelListProjectsRefreshed;
+
   /// 내가 [teamId] 팀에서 나갔다(팀 나가기 성공). 보던 팀이면 다른 팀으로 옮긴다.
   const factory ChannelListEvent.teamLeft(int teamId) = ChannelListTeamLeft;
 
@@ -75,6 +79,10 @@ final class ChannelListProjectAdded extends ChannelListEvent {
 
   @override
   List<Object?> get props => [project];
+}
+
+final class ChannelListProjectsRefreshed extends ChannelListEvent {
+  const ChannelListProjectsRefreshed();
 }
 
 final class ChannelListTeamLeft extends ChannelListEvent {
