@@ -159,6 +159,22 @@ void main() {
       );
     });
 
+    test('결과를 읽다 연결이 끊기면 거절이 아니라 결과를 모른다고 던진다', () async {
+      final server = FakeRoleServer()
+        ..failing.add('GET /team/teams/1/role-operations/op-1');
+
+      await expectLater(
+        teamRoleRepositoryOf(server).deleteRole(1, 3),
+        throwsA(
+          isA<TeamRoleOperationFailure>().having(
+            (e) => e.kind,
+            'kind',
+            TeamRoleOperationFailureKind.timedOut,
+          ),
+        ),
+      );
+    });
+
     test('정해 둔 횟수만큼 읽어도 안 끝나면 시간 초과로 던진다', () async {
       final server = FakeRoleServer()..finalStatus = 'PENDING';
 
@@ -421,7 +437,7 @@ void main() {
       expect(_detail(bloc).errorMessage, '(403) 서버가 거절했다');
     });
 
-    test('끝나지 않으면 되돌리고 아직 처리 중이라고 알린다', () async {
+    test('끝나지 않으면 되돌리지 않고 아직 처리 중이라고 알린다', () async {
       final server = FakeRoleServer()..finalStatus = 'PENDING';
       final bloc = await _loaded(
         _detailBloc(server),
@@ -437,7 +453,9 @@ void main() {
             s.data.errorMessage != null,
       );
 
-      expect(_detail(bloc).role.colorHex, '#5865F2');
+      // 서버가 나중에 반영할 수 있어 보인 값을 둔다.
+      expect(_detail(bloc).role.colorHex, '#ED4245');
+      expect(_detail(bloc).saving, isFalse);
       expect(_detail(bloc).errorMessage, '아직 처리 중이에요. 잠시 후 다시 확인해 주세요.');
     });
 
@@ -674,6 +692,27 @@ void main() {
       expect(server.bodies['POST /team/teams/1/roles'], {'name': '리뷰어'});
       expect(find.text('리뷰어'), findsOneWidget);
       expect(find.text('역할 4개'), findsOneWidget);
+    });
+
+    testWidgets('역할 삭제가 처리 중에 거절되면 다이얼로그에 서버 사유를 보인다', (tester) async {
+      final server = FakeRoleServer()
+        ..finalStatus = 'FAILED'
+        ..errorMessage = '자신의 최상위 역할보다 높거나 같은 역할은 관리할 수 없습니다.';
+      await pump(tester, server);
+      await tester.tap(find.text('디자이너'));
+      await tester.pumpAndSettle();
+
+      await tester.scrollUntilVisible(find.text('역할 삭제'), 200);
+      await tester.tap(find.text('역할 삭제'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('삭제'));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text('역할을 삭제하지 못했어요.\n자신의 최상위 역할보다 높거나 같은 역할은 관리할 수 없습니다.'),
+        findsOneWidget,
+      );
+      expect(server.roles.map((r) => r['id']), contains(3));
     });
 
     testWidgets('역할을 지우면 상세가 닫히고 목록에서 빠진다', (tester) async {

@@ -14,7 +14,8 @@ enum TeamRoleOperationFailureKind {
   /// 서버가 처리하다 거절했다. (권한·우선순위 검사 등)
   failed,
 
-  /// 기다리는 동안 끝나지 않았다. 나중에 반영될 수도 있다.
+  /// 기다리는 동안 끝나지 않았거나, 결과를 읽다 연결이 끊겼다. 요청은 받아졌으므로
+  /// 나중에 반영될 수도 있다.
   timedOut,
 }
 
@@ -149,16 +150,24 @@ class TeamRoleRepository {
             '',
       ),
     );
+    // 화면이 닫혀도 남은 횟수만큼 읽고 끝난다. 결과는 버려질 뿐이라 따로 끊지 않는다.
     for (var polls = 0; operation.isRunning && polls < maxPolls; polls++) {
       await Future<void>.delayed(pollInterval);
-      operation = TeamRoleOperationResponse.fromJson(
-        unwrapPayload(
-          (await _dio.get<String>(
-                '/teams/$teamId/role-operations/${operation.operationId}',
-              )).data ??
-              '',
-        ),
-      );
+      try {
+        operation = TeamRoleOperationResponse.fromJson(
+          unwrapPayload(
+            (await _dio.get<String>(
+                  '/teams/$teamId/role-operations/${operation.operationId}',
+                )).data ??
+                '',
+          ),
+        );
+      } on DioException {
+        // 작업은 이미 받아졌다. 요청 단계의 거절과 섞이지 않게 결과를 모른다고 알린다.
+        throw const TeamRoleOperationFailure(
+          TeamRoleOperationFailureKind.timedOut,
+        );
+      }
     }
     if (operation.succeeded) return operation;
     final detail = operation.errorMessage?.trim() ?? '';

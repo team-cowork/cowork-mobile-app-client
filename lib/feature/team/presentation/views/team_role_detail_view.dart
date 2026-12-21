@@ -17,6 +17,7 @@ import '../../domain/role_permission_group.dart';
 import '../../domain/team_member.dart';
 import '../../domain/team_role.dart';
 import '../blocs/team_role_detail/team_role_detail_bloc.dart';
+import '../blocs/team_role_failure_message.dart';
 import '../widgets/team_action_dialog.dart';
 import '../widgets/team_role_dot.dart';
 
@@ -294,6 +295,8 @@ class TeamRoleDetailView extends StatelessWidget {
       runningLabel: '삭제하는 중…',
       failureTitle: '역할을 삭제하지 못했어요.',
       action: () => repository.deleteRole(teamId, roleId),
+      // 서버가 처리하다 거절한 사유도 보이게 역할 작업 문구로 바꾼다.
+      messageOf: (e) => roleFailureMessageOf(e, '잠시 후 다시 시도해 주세요.'),
     );
     if (deleted && context.mounted) context.pop();
   }

@@ -54,7 +54,7 @@ class TeamRolesBloc extends Bloc<TeamRolesEvent, TeamRolesState> {
       if (current == null) {
         emit(TeamRolesState.failure(failureMessageOf(e)));
       } else {
-        _emitError(emit, current, roleFailureMessageOf(e, '역할을 불러오지 못했어요.'));
+        _emitError(emit, current, failureMessageOf(e) ?? '역할을 불러오지 못했어요.');
       }
     }
   }
@@ -73,9 +73,16 @@ class TeamRolesBloc extends Bloc<TeamRolesEvent, TeamRolesState> {
         CreateTeamRoleRequest(name: name),
       );
       // 서버가 만든 역할을 싣지 않았으면 목록을 새로 읽어 보인다.
+      // 만드는 사이 목록을 다시 읽어 새 역할이 이미 있을 수 있어 id 로 겹치지 않게 한다.
       final roles = created == null
           ? _sorted(await _repository.fetchRoles(teamId))
-          : _sorted([created], keep: _data?.roles ?? before.roles);
+          : _sorted(
+              [created],
+              keep: [
+                for (final role in _data?.roles ?? before.roles)
+                  if (role.id != created.id) role,
+              ],
+            );
       if (isClosed) return;
       emit(TeamRolesState.success(TeamRolesData(roles: roles)));
     } catch (e, s) {

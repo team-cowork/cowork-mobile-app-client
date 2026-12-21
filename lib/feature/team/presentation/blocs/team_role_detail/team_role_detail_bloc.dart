@@ -26,7 +26,7 @@ part 'team_role_detail_state.dart';
 ///
 /// 이름·색상·권한·멤버 변경은 먼저 화면에 반영하고 서버에 보낸다. 서버가 작업을 끝낼
 /// 때까지 다른 변경은 받지 않는다(작업끼리 순서가 꼬이지 않게). 실패하면 그 값만 이전으로
-/// 되돌리고 사유를 알린다. 허용 여부(우선순위·내가 가진 권한 등)는 서버가 판단한다.
+/// 되돌리고 사유를 알린다. 끝났는지 모르면(시간 초과) 되돌리지 않고 알리기만 한다. 허용 여부(우선순위·내가 가진 권한 등)는 서버가 판단한다.
 class TeamRoleDetailBloc
     extends Bloc<TeamRoleDetailEvent, TeamRoleDetailState> {
   TeamRoleDetailBloc({
@@ -135,7 +135,9 @@ class TeamRoleDetailBloc
     TeamRoleColorChanged event,
     Emitter<TeamRoleDetailState> emit,
   ) {
-    if (event.colorHex == _data?.role.colorHex) return Future.value();
+    if (event.colorHex.toUpperCase() == _data?.role.colorHex.toUpperCase()) {
+      return Future.value();
+    }
     return _updateRole(
       emit,
       failure: '역할 색상을 바꾸지 못했어요.',
@@ -276,7 +278,13 @@ class TeamRoleDetailBloc
       Logger.e('팀 역할 변경 실패', tag: 'TeamRoleDetail', error: e, stackTrace: s);
       final current = _data;
       if (isClosed || current == null) return;
-      final reverted = revert(current, before).copyWith(saving: false);
+      // 결과를 모르면 서버가 나중에 반영할 수 있어 되돌리지 않고 보인 값을 둔다.
+      final unknown =
+          e is TeamRoleOperationFailure &&
+          e.kind == TeamRoleOperationFailureKind.timedOut;
+      final reverted = (unknown ? current : revert(current, before)).copyWith(
+        saving: false,
+      );
       // 같은 사유로 연달아 실패해도 화면이 매번 알리게 사유 없는 상태를 먼저 낸다.
       emit(TeamRoleDetailState.success(reverted));
       emit(
