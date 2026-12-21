@@ -226,7 +226,19 @@ class _FileShareContentState extends State<_FileShareContent> {
               onDelete: () => _delete(file),
             ),
           if (data.loadingMore)
-            const CoworkLoadingPane(height: AppSize.componentLarge),
+            const CoworkLoadingPane(height: AppSize.componentLarge)
+          // 목록이 화면보다 짧으면 스크롤이 없어 이어 읽지 못하므로 버튼도 둔다.
+          else if (data.hasMore)
+            Center(
+              child: CoworkButton(
+                label: '더 보기',
+                variant: CoworkButtonVariant.weak,
+                color: CoworkButtonColor.neutral,
+                onPressed: () => context.read<ChannelFilesBloc>().add(
+                  const ChannelFilesEvent.moreRequested(),
+                ),
+              ),
+            ),
         ],
       ),
     );

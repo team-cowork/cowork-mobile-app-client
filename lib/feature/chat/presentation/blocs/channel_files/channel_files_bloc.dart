@@ -76,6 +76,14 @@ class ChannelFilesBloc extends Bloc<ChannelFilesEvent, ChannelFilesState> {
   /// 목록을 통째로 바꿀 때마다 늘린다. 그 전에 보낸 더 불러오기 응답은 버린다.
   int _generation = 0;
 
+  /// 첫 페이지를 읽는 사이 첨부 메시지가 왔거나 다시 연결됐다. 그 응답에 빠졌을 수
+  /// 있어 다 읽은 뒤 첫 페이지를 한 번 더 읽는다.
+  bool _staleWhileLoading = false;
+
+  /// 새 파일을 보려고 첫 페이지를 읽는 중. 그동안 또 오면 끝난 뒤 한 번만 더 읽는다.
+  bool _refreshing = false;
+  bool _refreshAgain = false;
+
   /// 지우는 중인 파일 id.
   final _deleting = <String>{};
 
@@ -91,6 +99,8 @@ class ChannelFilesBloc extends Bloc<ChannelFilesEvent, ChannelFilesState> {
     Emitter<ChannelFilesState> emit,
   ) async {
     emit(const ChannelFilesState.loading());
+    _loaded = false;
+    _staleWhileLoading = false;
     try {
       _myId ??= await _loadMyId();
       _replace(await _fileRepository.fetchFiles(channelId));
@@ -98,6 +108,11 @@ class ChannelFilesBloc extends Bloc<ChannelFilesEvent, ChannelFilesState> {
     } catch (e, s) {
       Logger.e('채널 파일 목록 조회 실패', tag: 'Chat', error: e, stackTrace: s);
       emit(ChannelFilesState.failure(failureMessageOf(e)));
+      return;
+    }
+    if (_staleWhileLoading) {
+      _staleWhileLoading = false;
+      await _refreshLatest(emit);
     }
   }
 
@@ -155,20 +170,14 @@ class ChannelFilesBloc extends Bloc<ChannelFilesEvent, ChannelFilesState> {
     _ChannelFilesSocketEventReceived event,
     Emitter<ChannelFilesState> emit,
   ) async {
-    if (!_loaded) return;
     switch (event.event) {
       case MessageReceived(:final message)
           when message.channelId == channelId && message.attachments.isNotEmpty:
-        // 소켓 메시지에는 목록의 파일 id 가 없어 첫 페이지를 다시 읽는다.
-        final generation = _generation;
-        try {
-          final page = await _fileRepository.fetchFiles(channelId);
-          if (generation != _generation) return;
-          _prepend(page.files);
-          _emit(emit);
-        } catch (e, s) {
-          Logger.e('새 채널 파일 조회 실패', tag: 'Chat', error: e, stackTrace: s);
+        if (!_loaded) {
+          _staleWhileLoading = true;
+          return;
         }
+        await _refreshLatest(emit);
       case MessageDeleted(:final messageId)
           when _files.any((file) => file.messageId == messageId):
         _removeMessage(messageId);
@@ -183,12 +192,40 @@ class ChannelFilesBloc extends Bloc<ChannelFilesEvent, ChannelFilesState> {
     _ChannelFilesResynced event,
     Emitter<ChannelFilesState> emit,
   ) async {
-    if (!_loaded) return;
+    if (!_loaded) {
+      _staleWhileLoading = true;
+      return;
+    }
     try {
       _replace(await _fileRepository.fetchFiles(channelId));
       _emit(emit);
     } catch (e, s) {
       Logger.e('채널 파일 다시 읽기 실패', tag: 'Chat', error: e, stackTrace: s);
+    }
+  }
+
+  /// 소켓 메시지에는 목록의 파일 id 가 없어 첫 페이지를 다시 읽어 앞에 붙인다. 읽는
+  /// 중에 또 불리면 요청을 겹치지 않고 끝난 뒤 한 번만 더 읽는다.
+  Future<void> _refreshLatest(Emitter<ChannelFilesState> emit) async {
+    if (_refreshing) {
+      _refreshAgain = true;
+      return;
+    }
+    _refreshing = true;
+    try {
+      do {
+        _refreshAgain = false;
+        final generation = _generation;
+        final page = await _fileRepository.fetchFiles(channelId);
+        // 기다리는 사이 목록을 통째로 다시 읽었으면 그쪽이 더 새롭다.
+        if (generation != _generation) continue;
+        _prepend(page.files);
+        _emit(emit);
+      } while (_refreshAgain && !isClosed);
+    } catch (e, s) {
+      Logger.e('새 채널 파일 조회 실패', tag: 'Chat', error: e, stackTrace: s);
+    } finally {
+      _refreshing = false;
     }
   }
 

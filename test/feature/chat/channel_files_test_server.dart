@@ -45,7 +45,11 @@ class FakeFileShareGateway extends FakeMessageGateway {
       return _json({'message': message}, status);
     }
 
-    if (isList) return _ok(_page(uri.queryParameters['before']));
+    if (isList) {
+      final before = uri.queryParameters['before'];
+      if (before != null) await cursorGates['before'];
+      return _ok(_page(before));
+    }
 
     final fileId = Uri.decodeComponent(path.substring(filesPath.length + 1));
     final file = files.where((f) => f['fileId'] == fileId).firstOrNull;

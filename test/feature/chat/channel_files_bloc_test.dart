@@ -311,6 +311,87 @@ void main() {
       expect(_names(bloc), ['c.pdf', 'a.pdf']);
     });
 
+    test('첫 페이지를 읽는 사이 올라온 파일은 다 읽은 뒤 다시 읽어 붙인다', () async {
+      final gateway = FakeFileShareGateway(files: [fileJson('m1', 'a.pdf')]);
+      final socket = FakeChatSocket();
+      final gate = Completer<void>();
+      gateway.callGates[_list] = gate.future;
+      final bloc = _bloc(gateway, socket)
+        ..add(const ChannelFilesEvent.requested());
+      addTearDown(bloc.close);
+      await pumpEventQueue();
+
+      // 첫 응답은 이미 만들어졌고, 그 뒤 m2 가 저장됐다.
+      socket.push('message', fileMessageJson('m2', 3, ['b.pdf']));
+      await pumpEventQueue();
+      final second = Completer<void>();
+      gateway.callGates[_list] = second.future;
+      gate.complete();
+      await pumpEventQueue();
+      expect(_names(bloc), ['a.pdf']);
+
+      gateway.files = [fileJson('m2', 'b.pdf'), ...gateway.files];
+      second.complete();
+      await pumpEventQueue();
+
+      expect(gateway.calls.where((c) => c == _list), hasLength(2));
+      expect(_names(bloc), ['b.pdf', 'a.pdf']);
+    });
+
+    test('새 파일이 연달아 와도 첫 페이지 요청은 겹치지 않고 한 번 더 읽는다', () async {
+      final gateway = FakeFileShareGateway(files: [fileJson('m1', 'a.pdf')]);
+      final socket = FakeChatSocket();
+      final bloc = await _loaded(gateway, socket);
+      addTearDown(bloc.close);
+
+      final gate = Completer<void>();
+      gateway.callGates[_list] = gate.future;
+      for (final id in ['m2', 'm3', 'm4']) {
+        socket.push('message', fileMessageJson(id, 3, ['$id.pdf']));
+      }
+      await pumpEventQueue();
+      expect(gateway.calls, [_list]);
+
+      gateway.files = [
+        fileJson('m4', 'm4.pdf'),
+        fileJson('m3', 'm3.pdf'),
+        fileJson('m2', 'm2.pdf'),
+        ...gateway.files,
+      ];
+      gateway.callGates.remove(_list);
+      gate.complete();
+      await pumpEventQueue();
+
+      expect(gateway.calls, [_list, _list]);
+      expect(_names(bloc), ['m4.pdf', 'm3.pdf', 'm2.pdf', 'a.pdf']);
+    });
+
+    test('이전 파일을 읽는 사이 다시 연결돼 목록을 새로 읽으면 늦은 응답은 버린다', () async {
+      final gateway = FakeFileShareGateway(
+        files: [fileJson('m2', 'b.pdf'), fileJson('m1', 'a.pdf')],
+      )..pageSize = 1;
+      final socket = FakeChatSocket();
+      final bloc = await _loaded(gateway, socket);
+      addTearDown(bloc.close);
+
+      final gate = Completer<void>();
+      gateway.cursorGates['before'] = gate.future;
+      bloc.add(const ChannelFilesEvent.moreRequested());
+      await pumpEventQueue();
+
+      gateway.files = [fileJson('m3', 'c.pdf'), ...gateway.files];
+      socket.reconnect();
+      await pumpEventQueue();
+      expect(_names(bloc), ['c.pdf']);
+
+      gate.complete();
+      await pumpEventQueue();
+
+      expect(_names(bloc), ['c.pdf']);
+      expect(_data(bloc).hasMore, isTrue);
+      expect(_data(bloc).loadingMore, isFalse);
+    });
+
     test('채널 방에 들어가고, 닫으면 나간다', () async {
       final socket = FakeChatSocket();
       final bloc = await _loaded(FakeFileShareGateway(), socket);

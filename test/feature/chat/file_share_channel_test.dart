@@ -93,6 +93,20 @@ void main() {
     expect(find.text('아직 앱에서 열 수 없는 채널이에요'), findsNothing);
   });
 
+  testWidgets('목록이 화면보다 짧아도 더 보기로 이전 파일을 읽는다', (tester) async {
+    final gateway = FakeFileShareGateway(
+      files: [fileJson('m2', 'b.pdf'), fileJson('m1', 'a.pdf')],
+    )..pageSize = 1;
+    await pumpChannel(tester, gateway);
+
+    expect(find.text('a.pdf'), findsNothing);
+    await tester.tap(find.text('더 보기'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('a.pdf'), findsOneWidget);
+    expect(find.text('더 보기'), findsNothing);
+  });
+
   testWidgets('파일이 없으면 빈 화면 안내를 보인다', (tester) async {
     await pumpChannel(tester, FakeFileShareGateway());
 
