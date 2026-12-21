@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:cowork_app/core/utils/async_state.dart';
 import 'package:cowork_app/feature/channel/data/repositories/channel_repository.dart';
 import 'package:cowork_app/feature/issues/data/model/responses/project_response.dart';
@@ -169,8 +171,9 @@ void main() {
   group('저장소 연결 화면', () {
     Future<List<Uri>> pumpView(
       WidgetTester tester,
-      FakeGithubRepoServer server,
-    ) async {
+      FakeGithubRepoServer server, {
+      Future<bool> Function(Uri url)? openUrl,
+    }) async {
       final opened = <Uri>[];
       await tester.pumpWidget(
         MultiRepositoryProvider(
@@ -191,7 +194,7 @@ void main() {
               project: _project,
               openUrl: (url) async {
                 opened.add(url);
-                return true;
+                return openUrl == null ? true : openUrl(url);
               },
             ),
           ),
@@ -245,6 +248,7 @@ void main() {
       await tester.tap(find.text('GitHub App 설치'));
       await tester.pumpAndSettle();
       expect(opened, [Uri.parse(FakeGithubRepoServer.installUrl)]);
+      expect(find.textContaining('브라우저를 열지 못했어요.'), findsNothing);
 
       // 브라우저에서 설치를 마치고 돌아온다.
       server.installed = [installedJson('org/frontend')];
@@ -265,6 +269,48 @@ void main() {
         hasLength(2),
       );
       expect(find.text('org/frontend'), findsOneWidget);
+    });
+
+    testWidgets('설치 페이지를 여는 동안 버튼을 잠그고, 끝나면 다시 누를 수 있다', (tester) async {
+      final browser = Completer<bool>();
+      final opened = await pumpView(
+        tester,
+        FakeGithubRepoServer()..installed = null,
+        openUrl: (_) => browser.future,
+      );
+
+      await tester.tap(find.text('저장소 연결'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('GitHub App 설치'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('설치 페이지를 여는 중…'), findsOneWidget);
+      await tester.tap(find.text('설치 페이지를 여는 중…'));
+      await tester.pumpAndSettle();
+      expect(opened, hasLength(1));
+
+      browser.complete(true);
+      await tester.pumpAndSettle();
+
+      expect(find.text('설치 페이지를 여는 중…'), findsNothing);
+      await tester.tap(find.text('GitHub App 설치'));
+      await tester.pumpAndSettle();
+      expect(opened, hasLength(2));
+    });
+
+    testWidgets('브라우저를 열 수 없으면 연결 시트에서 알린다', (tester) async {
+      await pumpView(
+        tester,
+        FakeGithubRepoServer()..installed = null,
+        openUrl: (_) async => false,
+      );
+
+      await tester.tap(find.text('저장소 연결'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('GitHub App 설치'));
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('브라우저를 열지 못했어요.'), findsOneWidget);
     });
 
     testWidgets('목록을 이미 읽었으면 앱으로 돌아와도 다시 읽지 않는다', (tester) async {
@@ -323,6 +369,89 @@ void main() {
         {'channelId': 10},
       );
       expect(find.text('# 일반'), findsOneWidget);
+    });
+
+    Future<void> openChannelSheet(WidgetTester tester) async {
+      await tester.tap(find.text('org/backend'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('알림 채널'));
+      await tester.pumpAndSettle();
+    }
+
+    Finder checkOf(String label) => find.descendant(
+      of: find.ancestor(of: find.text(label), matching: find.byType(Row)),
+      matching: find.byIcon(Icons.check),
+    );
+
+    testWidgets('지금 알림 채널에 체크를 보이고, 같은 채널을 다시 고르면 요청하지 않는다', (tester) async {
+      final server = FakeGithubRepoServer();
+      await pumpView(tester, server);
+      await openChannelSheet(tester);
+
+      expect(checkOf('# github · 웹훅'), findsOneWidget);
+      expect(checkOf('# 일반'), findsNothing);
+
+      await tester.tap(find.text('# github · 웹훅'));
+      await tester.pumpAndSettle();
+
+      expect(server.calls.where((c) => c.startsWith('PUT')), isEmpty);
+    });
+
+    testWidgets('알림 끄기를 고르면 알림을 끈다', (tester) async {
+      final server = FakeGithubRepoServer();
+      await pumpView(tester, server);
+      await openChannelSheet(tester);
+
+      await tester.tap(find.text('알림 끄기'));
+      await tester.pumpAndSettle();
+
+      expect(
+        server.calls,
+        contains('DELETE /project/projects/1/github-repos/7/webhook-channel'),
+      );
+      expect(find.text('알림 꺼짐'), findsOneWidget);
+    });
+
+    testWidgets('알림이 꺼져 있으면 알림 끄기를 보이지 않는다', (tester) async {
+      final server = FakeGithubRepoServer()
+        ..linked = [
+          {
+            'id': 7,
+            'githubRepoUrl': 'https://github.com/org/backend',
+            'githubWebhookChannelId': null,
+          },
+        ];
+      await pumpView(tester, server);
+      await openChannelSheet(tester);
+
+      expect(find.text('# 일반'), findsOneWidget);
+      expect(find.text('알림 끄기'), findsNothing);
+    });
+
+    testWidgets('프로젝트에 채널이 없으면 알림 채널 시트에서 안내한다', (tester) async {
+      final server = FakeGithubRepoServer()
+        ..channels = [
+          {'id': 12, 'name': '잡담', 'viewType': 'TEXT'},
+        ];
+      await pumpView(tester, server);
+      await openChannelSheet(tester);
+
+      expect(find.text('프로젝트에 속한 채널이 없어요.'), findsOneWidget);
+    });
+
+    testWidgets('해제 확인을 취소하면 해제하지 않는다', (tester) async {
+      final server = FakeGithubRepoServer();
+      await pumpView(tester, server);
+
+      await tester.tap(find.text('org/backend'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('연결 해제'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('취소'));
+      await tester.pumpAndSettle();
+
+      expect(server.calls.where((c) => c.startsWith('DELETE')), isEmpty);
+      expect(find.text('org/backend'), findsOneWidget);
     });
 
     testWidgets('확인을 받고 연결을 해제한다', (tester) async {
