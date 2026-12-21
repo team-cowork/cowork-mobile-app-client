@@ -23,6 +23,7 @@ final class DmBlockData extends Equatable {
   /// 직전 차단·해제가 실패한 사유. 화면이 한 번 보여 준다.
   final String? errorMessage;
 
+  /// [saving] 은 넘기지 않으면 끝난 것으로 보고, 한 번 알린 [errorMessage] 는 지운다.
   DmBlockData copyWith({bool? isBlocked, bool saving = false}) => DmBlockData(
     peerId: peerId,
     isBlocked: isBlocked ?? this.isBlocked,

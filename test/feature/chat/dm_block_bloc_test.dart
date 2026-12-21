@@ -149,4 +149,26 @@ void main() {
 
     expect(gateway.calls, isEmpty);
   });
+
+  test('해제가 실패하면 차단 상태를 그대로 두고 사유를 알린다', () async {
+    final gateway = _gateway()
+      ..blockedIds.add(2)
+      ..failing = 'DELETE /chat/chat/block/2';
+    final bloc = await _loaded(gateway);
+    addTearDown(bloc.close);
+
+    bloc.add(const DmBlockEvent.changed(blocked: false));
+    await bloc.stream.firstWhere(
+      (s) => s is AsyncSuccess<DmBlockData> && s.data.errorMessage != null,
+    );
+
+    expect(
+      _data(bloc),
+      const DmBlockData(
+        peerId: 2,
+        isBlocked: true,
+        errorMessage: '(500) 서버 오류',
+      ),
+    );
+  });
 }
