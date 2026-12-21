@@ -25,6 +25,10 @@ class PullsBloc extends Bloc<PullsEvent, PullsState> {
   final PullRequestRepository _repository;
   final IssueTarget target;
 
+  /// 이 화면에서 머지하거나 닫은 PR 번호. 서버 목록이 웹훅으로 늦게 맞춰져, 다시 읽어도
+  /// 한동안 열린 PR 로 올 수 있어 걸러 낸다.
+  final _removed = <int>{};
+
   PullsData? get _data => switch (state) {
     AsyncSuccess<PullsData>(:final data) => data,
     _ => null,
@@ -55,26 +59,32 @@ class PullsBloc extends Bloc<PullsEvent, PullsState> {
     }
   }
 
-  /// 머지하거나 닫은 PR 을 목록에서 뺀다. 서버 목록은 웹훅으로 늦게 맞춰져 다시 읽지 않는다.
+  /// 머지하거나 닫은 PR 을 목록에서 빼고, 다시 읽어도 보이지 않게 한다.
   void _onRemove(PullRemoved event, Emitter<PullsState> emit) {
+    _removed.add(event.number);
     final data = _data;
     if (data == null) return;
-    bool keep(PullRequest pull) => pull.number != event.number;
     emit(
       PullsState.success(
         PullsData(
-          inReview: data.inReview.where(keep).toList(),
-          draft: data.draft.where(keep).toList(),
+          inReview: data.inReview.where(_keep).toList(),
+          draft: data.draft.where(_keep).toList(),
         ),
       ),
     );
   }
 
+  bool _keep(PullRequest pull) => !_removed.contains(pull.number);
+
   Future<PullsData> _fetch() async {
     final board = await _repository.fetchBoard(target);
     return PullsData(
-      inReview: [for (final pull in board.inReview) pullRequestOf(pull)],
-      draft: [for (final pull in board.draft) pullRequestOf(pull)],
+      inReview: [
+        for (final pull in board.inReview) pullRequestOf(pull),
+      ].where(_keep).toList(),
+      draft: [
+        for (final pull in board.draft) pullRequestOf(pull),
+      ].where(_keep).toList(),
     );
   }
 }

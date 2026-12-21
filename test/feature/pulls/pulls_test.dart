@@ -78,6 +78,19 @@ void main() {
       expect(_data(bloc).inReview, hasLength(2));
     });
 
+    test('뺀 PR 은 서버 목록에 아직 있어도 다시 읽을 때 걸러 낸다', () async {
+      final server = FakePullServer();
+      final bloc = await _loadedList(server);
+      addTearDown(bloc.close);
+
+      bloc.add(const PullsEvent.removed(12));
+      final done = Completer<void>();
+      bloc.add(PullsEvent.refreshed(done: done));
+      await done.future;
+
+      expect(_data(bloc).inReview.map((p) => p.number), [10]);
+    });
+
     test('머지하거나 닫은 PR 을 다시 읽지 않고 뺀다', () async {
       final server = FakePullServer();
       final bloc = await _loadedList(server);
@@ -116,6 +129,21 @@ void main() {
       await bloc.stream.firstWhere((s) => s.files is AsyncSuccess<Object>);
 
       expect(server.calls, ['GET $_repo/12/files']);
+    });
+
+    test('승인 뒤 상세를 다시 읽지 못해도 보던 상세를 두고 알린다', () async {
+      final server = FakePullServer();
+      server.onApprove = () =>
+          server.failing['GET $_repo/12'] = (502, 'GitHub 연동 오류');
+      final bloc = await _loadedDetail(server);
+      addTearDown(bloc.close);
+      final before = bloc.state.detail;
+
+      bloc.add(const PullDetailEvent.actionRequested(PullAction.approve));
+      final state = await bloc.stream.firstWhere((s) => s.notice != null);
+
+      expect(state.notice, 'PR을 승인했어요.');
+      expect(state.detail, before);
     });
 
     test('승인하면 상세를 다시 읽어 리뷰 결정을 보이고 알린다', () async {
@@ -275,6 +303,75 @@ void main() {
       expect(find.text('재연결 수정'), findsOneWidget);
     });
 
+    testWidgets('닫기를 확인하면 목록으로 돌아가 PR 을 빼고 알린다', (tester) async {
+      final server = FakePullServer();
+      await pumpPulls(tester, server);
+      await tester.tap(find.text('로그인 화면'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('닫기'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(CoworkButton, '닫기').last);
+      await tester.pumpAndSettle();
+
+      expect(server.calls, contains('POST $_repo/12/close'));
+      expect(find.text('PR을 닫았어요.'), findsOneWidget);
+      expect(find.text('로그인 화면'), findsNothing);
+    });
+
+    testWidgets('머지 답을 기다리는 동안에는 뒤로 가지 않는다', (tester) async {
+      final server = FakePullServer()..hold = Completer<void>();
+      await pumpPulls(tester, server);
+      await tester.tap(find.text('로그인 화면'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('머지'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(CoworkButton, '머지').last);
+      await tester.pumpAndSettle();
+
+      expect(find.text('처리 중…'), findsOneWidget);
+      final navigator = tester.state<NavigatorState>(
+        find.byType(Navigator).first,
+      );
+      await navigator.maybePop();
+      await tester.pumpAndSettle();
+      expect(find.text('PR #12'), findsOneWidget);
+
+      server.hold!.complete();
+      await tester.pumpAndSettle();
+      expect(find.text('PR을 머지했어요.'), findsOneWidget);
+    });
+
+    testWidgets('상세를 못 읽으면 다시 시도로 상세와 파일을 다시 읽는다', (tester) async {
+      final server = FakePullServer()
+        ..failing['GET $_repo/12'] = (503, '동기화 중입니다.');
+      await pumpPulls(tester, server);
+      await tester.tap(find.text('로그인 화면'));
+      await tester.pumpAndSettle();
+      expect(find.text('(503) 동기화 중입니다.'), findsOneWidget);
+
+      server.failing.clear();
+      server.calls.clear();
+      await tester.tap(find.text('다시 시도'));
+      await tester.pumpAndSettle();
+
+      expect(server.calls, ['GET $_repo/12', 'GET $_repo/12/files']);
+      expect(find.text('feat/login → develop'), findsOneWidget);
+    });
+
+    testWidgets('초안 PR 은 머지 버튼을 막고 이유를 보인다', (tester) async {
+      await pumpPulls(tester, FakePullServer());
+      await tester.tap(find.text('초안 1'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('작업 중'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('초안 PR은 머지할 수 없어요.'), findsOneWidget);
+      await tester.tap(find.text('머지'));
+      await tester.pumpAndSettle();
+      expect(find.text('이 PR을 머지할까요?'), findsNothing);
+    });
+
     testWidgets('닫기를 취소하면 보내지 않는다', (tester) async {
       final server = FakePullServer();
       await pumpPulls(tester, server);
@@ -343,6 +440,19 @@ void main() {
 
       expect(find.text('PR 목록'), findsOneWidget);
       expect(opened, _target);
+    });
+
+    testWidgets('연결된 저장소가 없으면 이슈 화면에 PR 버튼이 없다', (tester) async {
+      await tester.pumpWidget(
+        RepositoryProvider.value(
+          value: issueRepositoryOf(FakeIssueServer()..repos = {}),
+          child: MaterialApp(theme: AppTheme.dark(), home: const IssuesView()),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('연결된 저장소가 없어요'), findsOneWidget);
+      expect(find.text('PR'), findsNothing);
     });
   });
 }

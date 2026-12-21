@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -41,6 +42,9 @@ class FakePullServer implements HttpClientAdapter {
   /// 승인이 들어오면 GitHub 의 리뷰 결정이 바뀌는 것을 흉내 낸다.
   void Function()? onApprove;
 
+  /// 있으면 승인·머지·닫기 답을 이것이 끝날 때까지 미룬다.
+  Completer<void>? hold;
+
   static const repo = '/project/projects/1/github-repos/7/pulls';
 
   @override
@@ -55,11 +59,14 @@ class FakePullServer implements HttpClientAdapter {
     final failure = failing[call];
     if (failure != null) return _json({'message': failure.$2}, failure.$1);
 
+    if (options.method == 'POST') await hold?.future;
     if (call == 'POST $repo/12/approve') onApprove?.call();
     return switch (call) {
       'GET $repo' => _ok({'draft': draft, 'inReview': inReview}),
       'GET $repo/12' => _ok(detail),
       'GET $repo/12/files' => _ok(files),
+      'GET $repo/15' => _ok(detailJson(15)),
+      'GET $repo/15/files' => _ok(files),
       'POST $repo/12/approve' ||
       'POST $repo/12/merge' ||
       'POST $repo/12/close' => _ok({

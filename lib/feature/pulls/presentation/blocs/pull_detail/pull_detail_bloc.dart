@@ -104,7 +104,8 @@ class PullDetailBloc extends Bloc<PullDetailEvent, PullDetailState> {
       emit(state.copyWith(clearPending: true, done: action));
       return;
     }
-    // 리뷰 결정은 서버가 GitHub 에서 바로 읽어, 다시 읽으면 승인이 보인다.
+    // 리뷰 결정은 서버가 GitHub 에서 그때그때 읽어 다시 읽는다. 저장소 설정에 따라 승인해도
+    // 리뷰 결정이 비어 있을 수 있어, 배지가 아니라 알림으로 성공을 알린다.
     var detail = state.detail;
     try {
       detail = AsyncState.success(await _fetchDetail());

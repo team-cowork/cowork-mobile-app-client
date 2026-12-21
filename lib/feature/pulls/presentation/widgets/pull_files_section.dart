@@ -5,6 +5,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../../../core/utils/async_state.dart';
 import '../blocs/pull_detail/pull_detail_bloc.dart';
 import 'pull_file_tile.dart';
+import 'pull_line_counts.dart';
 
 /// 바뀐 파일 목록. 상세와 따로 읽어, 못 읽으면 이 부분만 다시 시도한다.
 class PullFilesSection extends StatelessWidget {

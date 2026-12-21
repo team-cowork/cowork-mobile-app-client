@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 
 import '../../domain/enums/pull_file_status.dart';
 import '../../domain/pull_request_file.dart';
+import 'pull_line_counts.dart';
 
 /// 바뀐 파일 한 줄. 상태와 더하고 뺀 줄 수를 보이고, 서버가 patch 를 주면 눌러서
 /// 펼쳐 본다. 폰 화면에서는 긴 diff 를 처음부터 다 펼치지 않는다.
@@ -97,36 +98,6 @@ class _PullFileTileState extends State<PullFileTile> {
           ],
         ],
       ),
-    );
-  }
-}
-
-/// 더한 줄 수와 뺀 줄 수.
-class PullLineCounts extends StatelessWidget {
-  const PullLineCounts({
-    required this.additions,
-    required this.deletions,
-    super.key,
-  });
-
-  final int additions;
-  final int deletions;
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      spacing: AppSpacing.s6,
-      children: [
-        Text(
-          '+$additions',
-          style: AppFont.labelXs.copyWith(color: AppColors.green300),
-        ),
-        Text(
-          '-$deletions',
-          style: AppFont.labelXs.copyWith(color: AppColors.red300),
-        ),
-      ],
     );
   }
 }

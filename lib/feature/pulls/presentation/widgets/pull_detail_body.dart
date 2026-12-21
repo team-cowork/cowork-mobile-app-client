@@ -34,30 +34,40 @@ class PullDetailBody extends StatelessWidget {
           ..hideCurrentSnackBar()
           ..showSnackBar(SnackBar(content: Text(state.notice!)));
       },
-      child: BaseScaffold(
-        appBar: CoworkAppBar.detail(
-          title: 'PR #${pull.number}',
-          onBack: () => context.pop(),
-        ),
-        body: BlocBuilder<PullDetailBloc, PullDetailState>(
-          buildWhen: (previous, current) => previous.detail != current.detail,
-          builder: (context, state) => switch (state.detail) {
-            AsyncSuccess(:final data) => _Detail(pull: pull, detail: data),
-            AsyncFailure(:final message) => Center(
-              child: Padding(
-                padding: const EdgeInsets.all(AppSpacing.s16),
-                child: CoworkErrorState(
-                  title: 'PR을 불러오지 못했어요',
-                  description: message ?? '잠시 후 다시 시도해 주세요.',
-                  retryLabel: '다시 시도',
-                  onRetry: () => context.read<PullDetailBloc>().add(
-                    const PullDetailEvent.requested(),
+      // 머지·닫기 답을 기다리는 동안 나가면 결과를 목록에 알리지 못해 막는다.
+      child: BlocSelector<PullDetailBloc, PullDetailState, bool>(
+        selector: (state) => state.pending != null,
+        builder: (context, busy) => PopScope(
+          canPop: !busy,
+          child: BaseScaffold(
+            appBar: CoworkAppBar.detail(
+              title: 'PR #${pull.number}',
+              onBack: () {
+                if (!busy) context.pop();
+              },
+            ),
+            body: BlocBuilder<PullDetailBloc, PullDetailState>(
+              buildWhen: (previous, current) =>
+                  previous.detail != current.detail,
+              builder: (context, state) => switch (state.detail) {
+                AsyncSuccess(:final data) => _Detail(pull: pull, detail: data),
+                AsyncFailure(:final message) => Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(AppSpacing.s16),
+                    child: CoworkErrorState(
+                      title: 'PR을 불러오지 못했어요',
+                      description: message ?? '잠시 후 다시 시도해 주세요.',
+                      retryLabel: '다시 시도',
+                      onRetry: () => context.read<PullDetailBloc>().add(
+                        const PullDetailEvent.requested(),
+                      ),
+                    ),
                   ),
                 ),
-              ),
+                _ => const Center(child: CoworkLoadingPane()),
+              },
             ),
-            _ => const Center(child: CoworkLoadingPane()),
-          },
+          ),
         ),
       ),
     );
@@ -131,22 +141,23 @@ class _Detail extends StatelessWidget {
                       switch (detail.mergeable) {
                         true => '가능',
                         false => '충돌 있음',
-                        null => '확인 중',
+                        null => '알 수 없음',
                       },
                     ),
                 ],
               ),
               const SizedBox(height: AppSpacing.s12),
-              GestureDetector(
-                onTap: () => launchUrl(
-                  Uri.parse(detail.htmlUrl),
-                  mode: LaunchMode.externalApplication,
+              if (detail.htmlUrl.isNotEmpty)
+                GestureDetector(
+                  onTap: () => launchUrl(
+                    Uri.parse(detail.htmlUrl),
+                    mode: LaunchMode.externalApplication,
+                  ),
+                  child: Text(
+                    'GitHub에서 열기',
+                    style: AppFont.subtextM.copyWith(color: AppColors.blue300),
+                  ),
                 ),
-                child: Text(
-                  'GitHub에서 열기',
-                  style: AppFont.subtextM.copyWith(color: AppColors.blue300),
-                ),
-              ),
               const SizedBox(height: AppSpacing.s20),
               Text(
                 detail.body.isEmpty ? '작성된 설명이 없어요.' : detail.body,

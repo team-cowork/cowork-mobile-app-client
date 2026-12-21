@@ -19,6 +19,7 @@ class PullActionsBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     // 서버가 머지할 수 없다고 알려 준 PR 은 보내 봐야 실패해서 미리 막는다.
+    // 초안 여부는 상세 응답에 없어 목록을 읽은 때의 값이다.
     final mergeBlocked = pull.draft
         ? '초안 PR은 머지할 수 없어요.'
         : detail.mergeable == false
