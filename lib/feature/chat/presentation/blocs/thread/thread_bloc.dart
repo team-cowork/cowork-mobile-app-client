@@ -77,7 +77,7 @@ class ThreadBloc extends Bloc<ThreadEvent, ThreadState> {
   /// 스레드의 부모(맨 위) 메시지 id.
   final String parentMessageId;
 
-  /// 보낸 답글이 소켓으로 저장돼 오기를 기다리는 시간.
+  /// 보낸 답글이 소켓으로 저장돼 오기를, 만든 스레드가 확정되기를 기다리는 시간.
   final Duration confirmTimeout;
 
   final ChannelRepository _channelRepository;
@@ -106,6 +106,9 @@ class ThreadBloc extends Bloc<ThreadEvent, ThreadState> {
 
   /// [_creatingThreadId] 의 확정 확인 타이머.
   Timer? _createTimer;
+
+  /// 이름을 바꾸는 중인지. 연달아 눌러 스레드를 두 번 만들지 않게 막는다.
+  bool _renaming = false;
 
   /// 소켓 이벤트를 반영하다 생긴, 화면에 한 번 알릴 사유.
   String? _socketError;
@@ -163,8 +166,13 @@ class ThreadBloc extends Bloc<ThreadEvent, ThreadState> {
       final lookup = await threadRequest;
       _header = header;
       _root = root;
-      _thread = lookup.thread;
-      _threadKnown = lookup.known;
+      // 확정을 기다리는 스레드는 아직 목록에 없으니, 못 찾아도 보이던 이름을 둔다.
+      if (lookup.thread case final found?) {
+        _settle(found);
+      } else if (_creatingThreadId == null) {
+        _thread = null;
+        _threadKnown = lookup.known;
+      }
       _replies
         ..clear()
         ..addAll(replies.reversed);
@@ -199,18 +207,21 @@ class ThreadBloc extends Bloc<ThreadEvent, ThreadState> {
 
   Future<void> _onRename(ThreadRenamed event, Emitter<ThreadState> emit) async {
     final name = event.name.trim();
-    if (_root == null || name.isEmpty) return;
+    if (_root == null || name.isEmpty || _renaming) return;
     if (_creatingThreadId != null) {
       _emit(emit, error: _creatingMessage);
       return;
     }
+    _renaming = true;
     try {
       // 스레드를 읽지 못했던 채로는 새로 만들지 않는다. 이미 있으면 만들기가 실패한다.
       if (!_threadKnown) {
-        _thread = await _channelRepository.fetchThread(
+        final found = await _channelRepository.fetchThread(
           channelId,
           parentMessageId,
         );
+        // 읽는 사이 소켓으로 확정된 스레드를 늦게 온 빈 결과로 덮지 않는다.
+        if (found != null) _thread = found;
         _threadKnown = true;
       }
       final before = _thread;
@@ -239,6 +250,8 @@ class ThreadBloc extends Bloc<ThreadEvent, ThreadState> {
     } catch (e, s) {
       Logger.e('스레드 이름 변경 실패', tag: 'Chat', error: e, stackTrace: s);
       _emit(emit, error: _reasonOf('스레드 이름을 바꾸지 못했어요.', e));
+    } finally {
+      _renaming = false;
     }
   }
 
@@ -312,7 +325,8 @@ class ThreadBloc extends Bloc<ThreadEvent, ThreadState> {
   }
 
   /// 만든 스레드가 기다린 시간 안에 확정되지 않았다. 스레드를 다시 읽어 보고, 없으면
-  /// 만들지 못한 것으로 보고 이름을 거둔다.
+  /// 만들지 못한 것으로 보고 이름을 거둔다. 다시 읽지 못하면 이름은 두고 확인하지
+  /// 못했다고 알린다. 다음 이름 변경 때 다시 읽는다.
   Future<void> _onCreateTimedOut(
     _ThreadCreateTimedOut event,
     Emitter<ThreadState> emit,
@@ -323,8 +337,13 @@ class ThreadBloc extends Bloc<ThreadEvent, ThreadState> {
     if (_creatingThreadId != event.threadId) return;
     _creatingThreadId = null;
     _createTimer = null;
+    if (!lookup.known) {
+      _threadKnown = false;
+      _emit(emit, error: '스레드를 만들었는지 확인하지 못했어요.');
+      return;
+    }
     _thread = lookup.thread;
-    _threadKnown = lookup.known;
+    _threadKnown = true;
     _emit(emit, error: lookup.thread == null ? _rejectedMessage : null);
   }
 

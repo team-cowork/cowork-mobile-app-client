@@ -437,11 +437,18 @@ void main() {
 
       socket
         ..push('thread:created', thread(parentMessageId: 'm2'))
-        ..push('thread:created', thread(channelId: 11))
-        ..push('thread:rejected', {...rejected(), 'parentMessageId': 'm2'});
+        ..push('thread:created', thread(channelId: 11));
       await pumpEventQueue();
-
       expect(_data(bloc).name, isNull);
+
+      // 이 스레드가 있을 때 다른 부모 메시지·채널의 거부가 와도 그대로 둔다.
+      socket.push('thread:created', thread());
+      await pumpEventQueue();
+      socket
+        ..push('thread:rejected', {...rejected(), 'parentMessageId': 'm2'})
+        ..push('thread:rejected', {...rejected(), 'channelId': 11});
+      await pumpEventQueue();
+      expect(_data(bloc).name, '배포 논의');
     });
 
     test('만든 스레드는 확정 전에도 이름을 보이고, 확정되면 바꿀 수 있다', () async {
@@ -458,6 +465,9 @@ void main() {
       bloc.add(const ThreadEvent.archivedChanged(true));
       await pumpEventQueue();
       expect(_conversation(bloc).errorMessage, isNotNull);
+      bloc.add(const ThreadEvent.renamed('다른 이름'));
+      await pumpEventQueue();
+      expect(_data(bloc).name, '배포 논의');
       expect(
         gateway.calls,
         isNot(contains('PATCH /channel/channels/10/threads/5')),
@@ -541,7 +551,7 @@ void main() {
       // 기다리지 않으므로 시간이 지나도 다시 읽지 않는다.
       expect(
         gateway.calls,
-        isNot(contains('GET /channel/channels/10/threads')),
+        isNot(contains(startsWith('GET /channel/channels/10/threads'))),
       );
       expect(_data(bloc).name, '배포 논의');
       expect(_conversation(bloc).errorMessage, isNull);
@@ -559,7 +569,12 @@ void main() {
       bloc.add(const ThreadEvent.renamed('배포 논의'));
       await pumpEventQueue();
       gateway.threads = [thread()];
-      await Future<void>.delayed(const Duration(milliseconds: 30));
+      // 다시 읽을 때까지 기다린다. 부하가 있어도 흔들리지 않게 시간 대신 호출을 본다.
+      while (!gateway.calls.any(
+        (c) => c.startsWith('GET /channel/channels/10/threads'),
+      )) {
+        await Future<void>.delayed(const Duration(milliseconds: 5));
+      }
       await pumpEventQueue();
 
       expect(
@@ -601,6 +616,56 @@ void main() {
         (s) =>
             s is AsyncSuccess<ThreadConversation> &&
             s.data.thread.name == '끊긴 사이 붙인 이름',
+      );
+    });
+
+    test('확정을 기다리다 다시 읽지 못하면 이름은 두고 확인하지 못했다고 알린다', () async {
+      final gateway = _gateway();
+      final bloc = await _loaded(
+        gateway,
+        FakeChatSocket(),
+        confirmTimeout: const Duration(milliseconds: 10),
+      );
+      addTearDown(bloc.close);
+      gateway.failing = 'GET /channel/channels/10/threads';
+
+      bloc.add(const ThreadEvent.renamed('배포 논의'));
+      await bloc.stream.firstWhere(
+        (s) =>
+            s is AsyncSuccess<ThreadConversation> &&
+            s.data.errorMessage != null,
+      );
+
+      expect(_data(bloc).name, '배포 논의');
+      expect(_conversation(bloc).errorMessage, '스레드를 만들었는지 확인하지 못했어요.');
+    });
+
+    test('확정을 기다리는 중 다시 붙어 목록에 없어도 이름을 둔다', () async {
+      final socket = FakeChatSocket();
+      final bloc = await _loaded(_gateway(), socket);
+      addTearDown(bloc.close);
+
+      bloc.add(const ThreadEvent.renamed('배포 논의'));
+      await pumpEventQueue();
+      socket.reconnect();
+      await pumpEventQueue();
+
+      expect(_data(bloc).name, '배포 논의');
+    });
+
+    test('이름 바꾸기를 연달아 해도 스레드는 한 번만 만든다', () async {
+      final gateway = _gateway();
+      final bloc = await _loaded(gateway, FakeChatSocket());
+      addTearDown(bloc.close);
+
+      bloc
+        ..add(const ThreadEvent.renamed('배포 논의'))
+        ..add(const ThreadEvent.renamed('배포 논의'));
+      await pumpEventQueue();
+
+      expect(
+        gateway.calls.where((c) => c == 'POST /channel/channels/10/threads'),
+        hasLength(1),
       );
     });
   });
