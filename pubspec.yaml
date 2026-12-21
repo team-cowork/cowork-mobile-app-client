@@ -80,6 +80,9 @@ dependencies:
   file_picker: ^13.4.0
   # 첨부 파일 이름으로 MIME 타입을 정한다. Android 파일 선택기는 MIME 을 주지 않는다.
   mime: ^2.0.0
+  # 음성 채널(VOICE). 서버가 LiveKit 토큰을 주고, 웹도 livekit-client 로 들어간다. 2.14 부터 Rust 코어(livekit_ffi)를 Native Assets 로 받아, 빌드·테스트 때
+  # GitHub 릴리스에서 네이티브 라이브러리를 내려받는다.
+  livekit_client: ^2.15.0
 
 dev_dependencies:
   flutter_test:
