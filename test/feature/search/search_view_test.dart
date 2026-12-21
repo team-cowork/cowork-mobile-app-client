@@ -23,7 +23,10 @@ Widget _app(
 );
 
 /// 결과를 누르면 갈 채널 화면을 경로 글자로 대신하는 앱.
-Widget _routedApp(FakeSearchRepository repository) => MultiRepositoryProvider(
+Widget _routedApp(
+  FakeSearchRepository repository, {
+  SearchView view = const SearchView(teamId: 3),
+}) => MultiRepositoryProvider(
   providers: [
     RepositoryProvider<SearchRepository>.value(value: repository),
     RepositoryProvider<RecentSearchRepository>.value(
@@ -34,10 +37,7 @@ Widget _routedApp(FakeSearchRepository repository) => MultiRepositoryProvider(
     routerConfig: GoRouter(
       initialLocation: '/search',
       routes: [
-        GoRoute(
-          path: '/search',
-          builder: (context, state) => const SearchView(teamId: 3),
-        ),
+        GoRoute(path: '/search', builder: (context, state) => view),
         GoRoute(
           path: '/chat/channel/:channelId',
           builder: (context, state) => Text(
@@ -211,6 +211,34 @@ void main() {
       await tester.pump();
 
       expect(find.text('검색 결과가 없어요'), findsOneWidget);
+    });
+
+    testWidgets('프로젝트 이름이 없으면 프로젝트로 안내한다', (tester) async {
+      await tester.pumpWidget(
+        _app(
+          FakeSearchRepository(),
+          view: const SearchView(teamId: 3, projectId: 7),
+        ),
+      );
+
+      expect(find.text('프로젝트 안의 메시지만 찾아요.'), findsOneWidget);
+    });
+
+    testWidgets('메시지 결과를 누르면 그 메시지를 보여 줄 채널로 간다', (tester) async {
+      final repository = FakeSearchRepository();
+      await tester.pumpWidget(_routedApp(repository, view: projectView));
+
+      await tester.enterText(find.byType(TextField), '배포');
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pump();
+      repository.projectMessages['7|배포|null']!.complete(
+        SearchMessagePage(messages: [messageWithId('p-1')], nextCursor: null),
+      );
+      await tester.pump();
+      await tester.tap(find.text('p-1'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('채널 1 p-1'), findsOneWidget);
     });
 
     testWidgets('팀 전체 검색에는 범위 안내가 없다', (tester) async {

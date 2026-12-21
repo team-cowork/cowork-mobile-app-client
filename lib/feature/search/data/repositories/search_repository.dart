@@ -11,7 +11,8 @@ import '../model/search_result_mapping.dart';
 /// 팀 안 검색 저장소.
 ///
 /// 채널·메시지·사람이 각각 channel·chat·user 서비스에 있어 게이트웨이 prefix 가
-/// 다른 dio 셋을 쓴다. 세 검색 모두 [teamId] 팀 안으로 범위가 묶인다.
+/// 다른 dio 셋을 쓴다. 세 검색 모두 팀 안으로 범위가 묶인다. 메시지는
+/// [searchProjectMessages] 로 한 프로젝트 안으로 더 좁힐 수 있다.
 class SearchRepository {
   SearchRepository(AuthRepository auth)
     : this.withDio(

@@ -590,9 +590,10 @@ class _ChannelGroupHeader extends StatelessWidget {
               child: InkWell(
                 onTap: onSearch,
                 customBorder: const CircleBorder(),
+                // `+` 와 붙어 있어 누르는 영역을 같은 크기로 둔다.
                 child: Padding(
                   padding: const EdgeInsets.symmetric(
-                    horizontal: AppSpacing.s8,
+                    horizontal: AppSpacing.s12,
                     vertical: AppSpacing.s4,
                   ),
                   child: AppIcon.search(size: 12),
