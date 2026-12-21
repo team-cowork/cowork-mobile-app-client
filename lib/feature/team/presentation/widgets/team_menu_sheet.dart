@@ -11,6 +11,7 @@ class TeamMenuSheet extends StatelessWidget {
     this.onInviteMembers,
     this.onCreateChannel,
     this.onCreateProject,
+    this.onReorder,
     this.onLeaveTeam,
     super.key,
   });
@@ -38,6 +39,12 @@ class TeamMenuSheet extends StatelessWidget {
   /// '카테고리 만들기' 를 눌렀을 때. 시트가 닫힌 뒤에 불린다.
   final VoidCallback? onCreateProject;
 
+  /// '순서 편집' 을 눌렀을 때. 시트가 닫힌 뒤에 불린다. null 이면 항목을 숨긴다.
+  ///
+  /// 재정렬 권한은 채널·프로젝트마다 따로라 미리 가리지 않는다. 권한이 없으면 저장할 때
+  /// 서버가 403 으로 막는다.
+  final VoidCallback? onReorder;
+
   /// '팀 나가기' 를 눌렀을 때. 시트가 닫힌 뒤에 불린다.
   ///
   /// null 이면 항목을 숨긴다. 소유자는 소유권을 넘기기 전엔 나갈 수 없다.
@@ -55,6 +62,7 @@ class TeamMenuSheet extends StatelessWidget {
     VoidCallback? onInviteMembers,
     VoidCallback? onCreateChannel,
     VoidCallback? onCreateProject,
+    VoidCallback? onReorder,
     VoidCallback? onLeaveTeam,
   }) {
     return showModalBottomSheet<void>(
@@ -72,6 +80,7 @@ class TeamMenuSheet extends StatelessWidget {
         onInviteMembers: onInviteMembers,
         onCreateChannel: onCreateChannel,
         onCreateProject: onCreateProject,
+        onReorder: onReorder,
         onLeaveTeam: onLeaveTeam,
       ),
     );
@@ -140,6 +149,8 @@ class TeamMenuSheet extends StatelessWidget {
                 label: '카테고리 만들기',
                 onSelected: onCreateProject,
               ),
+            if (onReorder case final onReorder?)
+              _MenuRow(emoji: '↕️', label: '순서 편집', onSelected: onReorder),
             // '알림 설정' 은 뺐다. 서버에 "이 팀에 대한 내 알림" API 가 없다(#150).
             if (onLeaveTeam case final onLeaveTeam?) ...[
               const Divider(
