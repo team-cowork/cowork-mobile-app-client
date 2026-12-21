@@ -101,4 +101,28 @@ class SearchRepository {
       ),
     ),
   );
+
+  /// [projectId] 프로젝트에서 내가 볼 수 있는 채널의 메시지를 최신순으로.
+  ///
+  /// 응답과 페이지 넘김은 [searchMessages] 와 같다. 프로젝트 멤버가 아니면 서버가
+  /// 403 을 준다.
+  Future<SearchMessagePage> searchProjectMessages({
+    required int projectId,
+    required String query,
+    String? before,
+  }) async => searchMessagePageOf(
+    SearchMessagesResponse.fromJson(
+      unwrapPayload(
+        (await _chat.get<String>(
+              '/chat/projects/$projectId/messages/search',
+              queryParameters: {
+                'q': query,
+                'limit': messagePageSize,
+                'before': ?before,
+              },
+            )).data ??
+            '',
+      ),
+    ),
+  );
 }

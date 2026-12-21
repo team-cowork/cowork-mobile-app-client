@@ -85,10 +85,15 @@ final GoRouter appRouter = GoRouter(
   routes: [
     GoRoute(path: '/', builder: (context, state) => const AuthGate()),
     // 검색은 팀 안으로 범위가 묶여 팀 id 를 쿼리로 받는다. 없으면 홈으로 보낸다.
+    // `projectId` 가 있으면 그 프로젝트의 메시지만 찾는다.
     GoRoute(
       path: '/search',
       redirect: (context, state) => _teamIdOf(state) == null ? '/' : null,
-      builder: (context, state) => SearchView(teamId: _teamIdOf(state)!),
+      builder: (context, state) => SearchView(
+        teamId: _teamIdOf(state)!,
+        projectId: int.tryParse(state.uri.queryParameters['projectId'] ?? ''),
+        projectName: state.uri.queryParameters['projectName'],
+      ),
     ),
     GoRoute(
       path: '/notifications',

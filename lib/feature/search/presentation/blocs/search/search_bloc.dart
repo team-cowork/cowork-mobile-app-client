@@ -16,6 +16,9 @@ part 'search_state.dart';
 
 /// [teamId] 팀 안에서 채널·사람·메시지를 검색한다.
 ///
+/// [projectId] 를 주면 그 프로젝트의 메시지만 찾는다. 채널·사람 검색은 서버가 팀
+/// 범위만 받아 이때는 [sections] 에서 빠진다.
+///
 /// 세 검색은 동시에 보내고 끝나는 대로 그 섹션만 채운다. 검색어를 빠르게 바꾸면 이전
 /// 검색 응답이 나중에 올 수 있어, 검색마다 번호([_generation])를 매기고 지금 번호가
 /// 아닌 응답은 버린다.
@@ -23,8 +26,12 @@ part 'search_state.dart';
 /// 최근 검색어는 [state] 가 원본이다. 기기 저장은 바뀔 때마다 기다리지 않고 덮어쓴다.
 /// 저장이 실패해도 검색은 계속돼야 해서다.
 class SearchBloc extends Bloc<SearchEvent, SearchState> {
-  SearchBloc(this._repository, this._recent, {required this.teamId})
-    : super(const SearchState()) {
+  SearchBloc(
+    this._repository,
+    this._recent, {
+    required this.teamId,
+    this.projectId,
+  }) : super(const SearchState()) {
     on<SearchStarted>(_onStarted);
     on<SearchRequested>(_onRequested);
     on<SearchMoreMessagesRequested>(_onMoreMessagesRequested);
@@ -34,6 +41,13 @@ class SearchBloc extends Bloc<SearchEvent, SearchState> {
   final SearchRepository _repository;
   final RecentSearchRepository _recent;
   final int teamId;
+
+  /// 메시지 검색을 묶을 프로젝트. null 이면 팀 전체에서 찾는다.
+  final int? projectId;
+
+  /// 이 화면이 찾는 섹션. 여기 없는 섹션은 [AsyncInitial] 로 남는다.
+  List<SearchSection> get sections =>
+      projectId == null ? SearchSection.values : const [SearchSection.messages];
 
   /// 마지막으로 시작한 검색의 번호. 응답이 올 때 이 값과 다르면 낡은 응답이다.
   int _generation = 0;
@@ -84,12 +98,17 @@ class SearchBloc extends Bloc<SearchEvent, SearchState> {
       query,
     );
     if (_recentLoaded) _persist(recentSearches);
+    bool searches(SearchSection section) => sections.contains(section);
     emit(
       SearchState(
         query: query,
         recentSearches: recentSearches,
-        channels: const AsyncState.loading(),
-        people: const AsyncState.loading(),
+        channels: searches(SearchSection.channels)
+            ? const AsyncState.loading()
+            : const AsyncState.initial(),
+        people: searches(SearchSection.people)
+            ? const AsyncState.loading()
+            : const AsyncState.initial(),
         messages: const AsyncState.loading(),
       ),
     );
@@ -97,7 +116,7 @@ class SearchBloc extends Bloc<SearchEvent, SearchState> {
     bool isCurrent() => generation == _generation;
 
     await Future.wait([
-      for (final section in SearchSection.values)
+      for (final section in sections)
         _searchSection(section, query, isCurrent: isCurrent, emit: emit),
     ]);
   }
@@ -156,7 +175,7 @@ class SearchBloc extends Bloc<SearchEvent, SearchState> {
       apply: (result) => emit(state.copyWith(people: result)),
     ),
     SearchSection.messages => _section(
-      () => _repository.searchMessages(teamId: teamId, query: query),
+      () => _searchMessages(query),
       label: '메시지 검색',
       isCurrent: isCurrent,
       apply: (result) => emit(state.copyWith(messages: result)),
@@ -200,9 +219,8 @@ class SearchBloc extends Bloc<SearchEvent, SearchState> {
     final loaded = messages.data;
     emit(state.copyWith(loadingMoreMessages: true, moreMessagesFailed: false));
     try {
-      final next = await _repository.searchMessages(
-        teamId: teamId,
-        query: state.query,
+      final next = await _searchMessages(
+        state.query,
         before: loaded.nextCursor,
       );
       if (generation != _generation) return;
@@ -225,6 +243,21 @@ class SearchBloc extends Bloc<SearchEvent, SearchState> {
       );
     }
   }
+
+  /// [projectId] 가 있으면 프로젝트 안에서, 없으면 팀 전체에서 메시지를 찾는다.
+  Future<SearchMessagePage> _searchMessages(String query, {String? before}) =>
+      switch (projectId) {
+        final projectId? => _repository.searchProjectMessages(
+          projectId: projectId,
+          query: query,
+          before: before,
+        ),
+        null => _repository.searchMessages(
+          teamId: teamId,
+          query: query,
+          before: before,
+        ),
+      };
 
   /// 최근 검색어를 기기에 덮어쓴다. 기다리지 않고, 실패는 로그만 남긴다.
   void _persist(List<String> terms) {

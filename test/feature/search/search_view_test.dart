@@ -9,14 +9,17 @@ import 'package:go_router/go_router.dart';
 
 import 'fake_search_repository.dart';
 
-Widget _app(FakeSearchRepository repository) => MultiRepositoryProvider(
+Widget _app(
+  FakeSearchRepository repository, {
+  SearchView view = const SearchView(teamId: 3),
+}) => MultiRepositoryProvider(
   providers: [
     RepositoryProvider<SearchRepository>.value(value: repository),
     RepositoryProvider<RecentSearchRepository>.value(
       value: FakeRecentSearchRepository(),
     ),
   ],
-  child: const MaterialApp(home: SearchView(teamId: 3)),
+  child: MaterialApp(home: view),
 );
 
 /// 결과를 누르면 갈 채널 화면을 경로 글자로 대신하는 앱.
@@ -168,6 +171,53 @@ void main() {
 
     expect(find.text('사람 검색에 실패했어요'), findsNothing);
     expect(find.text('도윤방'), findsOneWidget);
+  });
+
+  group('프로젝트 범위', () {
+    const projectView = SearchView(teamId: 3, projectId: 7, projectName: '앱');
+
+    testWidgets('범위를 알리고, 메시지 섹션만 보인다', (tester) async {
+      final repository = FakeSearchRepository();
+      await tester.pumpWidget(_app(repository, view: projectView));
+
+      expect(find.text('앱 안의 메시지만 찾아요.'), findsOneWidget);
+
+      await tester.enterText(find.byType(TextField), '배포');
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pump();
+
+      expect(find.text('메시지'), findsOneWidget, reason: '메시지 섹션이 로딩으로 보인다');
+      expect(find.text('채널'), findsNothing);
+      expect(find.text('사람'), findsNothing);
+
+      repository.projectMessages['7|배포|null']!.complete(
+        SearchMessagePage(messages: [messageWithId('p-1')], nextCursor: null),
+      );
+      await tester.pump();
+
+      expect(find.text('p-1'), findsOneWidget);
+    });
+
+    testWidgets('메시지가 없으면 결과 없음을 보인다', (tester) async {
+      final repository = FakeSearchRepository();
+      await tester.pumpWidget(_app(repository, view: projectView));
+
+      await tester.enterText(find.byType(TextField), '없음');
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pump();
+      repository.projectMessages['7|없음|null']!.complete(
+        const SearchMessagePage(messages: [], nextCursor: null),
+      );
+      await tester.pump();
+
+      expect(find.text('검색 결과가 없어요'), findsOneWidget);
+    });
+
+    testWidgets('팀 전체 검색에는 범위 안내가 없다', (tester) async {
+      await tester.pumpWidget(_app(FakeSearchRepository()));
+
+      expect(find.textContaining('안의 메시지만 찾아요'), findsNothing);
+    });
   });
 
   test('<em> 으로 감싼 구간만 강조 스타일이 된다', () {
