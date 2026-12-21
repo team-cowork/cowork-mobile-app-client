@@ -150,6 +150,31 @@ void main() {
       expect(reconnects, isEmpty);
     });
 
+    test('입력 중 알림은 연결돼 있을 때만 채널 id 를 실어 보낸다', () {
+      socket.joinChannel(10);
+      final connection = created.last;
+
+      // 연결 전에 보낸 것은 라이브러리가 쌓아 두었다 늦게 보내므로 버린다.
+      socket.startTyping(10);
+      expect(connection.emitted, isEmpty);
+
+      connection.fireConnect(recovered: false);
+      socket
+        ..startTyping(10)
+        ..stopTyping(10);
+
+      expect(connection.emitted.skip(1), [
+        [
+          'typing:start',
+          {'channelId': 10},
+        ],
+        [
+          'typing:stop',
+          {'channelId': 10},
+        ],
+      ]);
+    });
+
     group('서버 이벤트', () {
       late List<SocketEvent> received;
       late _FakeSocket connection;
@@ -180,6 +205,21 @@ void main() {
 
         expect(received.map((e) => e.name), ['message']);
         expect(received.single.data, {'_id': 'm1', 'channelId': 9});
+      });
+
+      test('입력 중 이벤트도 받아 넘긴다', () async {
+        connection.fire('typing', [
+          {'channelId': 9, 'userId': 2, 'isTyping': true},
+          'Q8viAfJ',
+        ]);
+        await pumpEventQueue();
+
+        expect(received.map((e) => e.name), ['typing']);
+        expect(received.single.data, {
+          'channelId': 9,
+          'userId': 2,
+          'isTyping': true,
+        });
       });
 
       test('payload 가 Map 이 아니면 넘기지 않는다', () async {

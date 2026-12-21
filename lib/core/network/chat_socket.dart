@@ -62,6 +62,7 @@ class ChatSocket {
     'message:reaction:removed',
     'message:pinned',
     'message:unpinned',
+    'typing',
   ];
 
   final _events = StreamController<SocketEvent>.broadcast();
@@ -123,6 +124,17 @@ class ChatSocket {
     _leave('leave', {'channelId': channelId});
   }
 
+  /// [channelId] 채널의 다른 사람에게 내가 입력 중이라고 알린다.
+  ///
+  /// 서버는 그 채널 방에 들어가 있을 때만 전하고, 사용자별 호출 한도를 넘으면 에러 없이
+  /// 버린다. 키 입력마다 부르지 말고 부르는 쪽이 간격을 둔다. 연결 전이면 보내지 않는다.
+  void startTyping(int channelId) =>
+      _emitIfConnected('typing:start', {'channelId': channelId});
+
+  /// [channelId] 채널에서 입력을 멈췄다고 알린다. 연결 전이면 보내지 않는다.
+  void stopTyping(int channelId) =>
+      _emitIfConnected('typing:stop', {'channelId': channelId});
+
   /// 지금 들어가 있는 채널 방.
   @visibleForTesting
   Iterable<int> get joinedChannelIds => _channels.keys;
@@ -146,6 +158,13 @@ class ChatSocket {
     } else if (socket.connected) {
       socket.emit(event, payload);
     }
+  }
+
+  /// 입력 중 알림처럼 놓쳐도 되는 이벤트를 보낸다. 끊긴 동안 쌓아 두었다가 늦게 보내지
+  /// 않도록, 연결돼 있지 않으면 버린다.
+  void _emitIfConnected(String event, Map<String, int> payload) {
+    final socket = _socket;
+    if (socket != null && socket.connected) socket.emit(event, payload);
   }
 
   void _leave(String event, Map<String, int> payload) {
@@ -204,10 +223,13 @@ class ChatSocket {
         final payload = _payloadOf(data);
         // 메시지 내용이 로그에 그대로 남지 않게 이벤트 이름과 채널만 적는다.
         final channel = payload?['channelId'];
-        Logger.d(
-          '소켓 이벤트 $name${channel == null ? '' : ' (채널 $channel)'}',
-          tag: 'Socket',
-        );
+        // 입력 중 알림은 입력하는 사람마다 몇 초에 한 번씩 와서 로그를 덮으므로 남기지 않는다.
+        if (name != 'typing') {
+          Logger.d(
+            '소켓 이벤트 $name${channel == null ? '' : ' (채널 $channel)'}',
+            tag: 'Socket',
+          );
+        }
         if (payload != null) _events.add((name: name, data: payload));
       });
     }

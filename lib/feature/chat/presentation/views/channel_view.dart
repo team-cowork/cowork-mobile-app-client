@@ -23,6 +23,7 @@ import '../../data/repositories/chat_file_repository.dart';
 import '../../data/repositories/message_repository.dart';
 import '../../domain/chat_message.dart';
 import '../blocs/channel_message/channel_message_bloc.dart';
+import '../blocs/channel_typing/channel_typing_bloc.dart';
 import '../utils/attachment_opener.dart';
 import '../widgets/attachment_image_preview.dart';
 import '../widgets/chat_message_row.dart';
@@ -123,14 +124,23 @@ class ChannelView extends StatelessWidget {
                   Expanded(
                     child: _MessageList(data: data, openUrl: openUrl),
                   ),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(
-                      AppSpacing.s12,
-                      AppSpacing.s8,
-                      AppSpacing.s12,
-                      AppSpacing.s24,
+                  // 입력창 아래에 두어 대화 Bloc 보다 먼저 닫힌다. 채널 방에서 나가기 전에
+                  // 입력을 멈췄다고 알리게 한다.
+                  BlocProvider(
+                    create: (context) => ChannelTypingBloc(
+                      channelId: channelId,
+                      socket: context.read<ChatSocket>(),
+                      profileRepository: context.read<ProfileRepository>(),
                     ),
-                    child: _MessageComposer(pickFiles: pickFiles),
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(
+                        AppSpacing.s12,
+                        AppSpacing.s8,
+                        AppSpacing.s12,
+                        AppSpacing.s24,
+                      ),
+                      child: _MessageComposer(pickFiles: pickFiles),
+                    ),
                   ),
                 ],
                 // 웹훅 채널은 외부 서비스가 메시지를 올리는 곳이라 읽기만 한다.
@@ -896,10 +906,28 @@ class _MessageComposerState extends State<_MessageComposer> {
   /// 보낼 때 같이 보낼 파일. 아직 올리지 않았다.
   final _files = <UploadFile>[];
 
+  /// 입력 중 알림에 마지막으로 넘긴 글. 커서만 옮겨도 컨트롤러가 알리므로 글이 바뀔
+  /// 때만 넘긴다.
+  String _typedText = '';
+
+  @override
+  void initState() {
+    super.initState();
+    _controller.addListener(_onTextChanged);
+  }
+
   @override
   void dispose() {
     _controller.dispose();
     super.dispose();
+  }
+
+  /// 보내서 비울 때도 여기로 와, 입력 중 알림을 멈춘다.
+  void _onTextChanged() {
+    final text = _controller.text;
+    if (text == _typedText) return;
+    _typedText = text;
+    context.read<ChannelTypingBloc>().add(ChannelTypingEvent.textChanged(text));
   }
 
   /// 보내자마자 입력창을 비운다. 보내기 전에 멈추면(사유는 Bloc 이 알린다) 글과 파일을
@@ -916,8 +944,12 @@ class _MessageComposerState extends State<_MessageComposer> {
     setState(_files.clear);
 
     if (await accepted.future || !mounted) return;
-    // 기다리는 사이 새로 쓴 글은 덮어쓰지 않는다.
-    if (_controller.text.isEmpty) _controller.text = text;
+    // 기다리는 사이 새로 쓴 글은 덮어쓰지 않는다. 되돌린 글은 새로 친 게 아니라
+    // 입력 중 알림을 보내지 않도록 [_typedText] 를 먼저 맞춘다.
+    if (_controller.text.isEmpty) {
+      _typedText = text;
+      _controller.text = text;
+    }
     final room = ChannelMessageBloc.maxAttachments - _files.length;
     setState(() => _files.insertAll(0, files.take(room)));
   }
@@ -959,11 +991,16 @@ class _MessageComposerState extends State<_MessageComposer> {
 
   @override
   Widget build(BuildContext context) {
+    final typists = context.select(
+      (ChannelTypingBloc bloc) => bloc.state.names,
+    );
+
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: AppSpacing.s8,
       children: [
+        if (typists.isNotEmpty) _TypingIndicator(names: typists),
         if (_files.isNotEmpty)
           _PickedFiles(
             files: _files,
@@ -977,6 +1014,37 @@ class _MessageComposerState extends State<_MessageComposer> {
           onAttach: _attach,
         ),
       ],
+    );
+  }
+}
+
+/// 입력창 위에 보이는, 다른 사람이 입력 중이라는 안내. 여럿이면 처음 사람만 이름을 보인다.
+class _TypingIndicator extends StatelessWidget {
+  const _TypingIndicator({required this.names});
+
+  /// 입력 중인 사람 이름. 먼저 시작한 사람부터.
+  final List<String> names;
+
+  @override
+  Widget build(BuildContext context) {
+    final others = names.length - 1;
+    final text = others > 0
+        ? '${names.first} 님 외 $others명이 입력 중'
+        : '${names.first} 님이 입력 중';
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.s4),
+      child: Semantics(
+        liveRegion: true,
+        child: Text(
+          text,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: AppFont.subtextS.copyWith(
+            color: context.colors.onSurfaceVariant,
+          ),
+        ),
+      ),
     );
   }
 }
