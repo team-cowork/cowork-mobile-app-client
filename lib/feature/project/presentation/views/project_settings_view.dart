@@ -135,7 +135,7 @@ class ProjectSettingsView extends StatelessWidget {
                             ),
                           ],
                         ),
-                        // 멤버는 팀 역할로 정해져 여기서는 보기만 한다.
+                        // 앱에는 아직 멤버 관리가 없어 보기만 한다.
                         if (settings.members.isNotEmpty)
                           SettingsSection(
                             title: '멤버 ${settings.members.length}명',
@@ -181,7 +181,10 @@ class ProjectSettingsView extends StatelessWidget {
       failureTitle: '프로젝트를 삭제하지 못했어요.',
       action: () => repository.deleteProject(projectId),
     );
-    if (deleted && context.mounted) context.pop(true);
+    // 그사이 소켓 삭제 이벤트로 이미 닫혔으면 아래 화면을 닫지 않는다.
+    if (deleted && context.mounted && ModalRoute.of(context)!.isCurrent) {
+      context.pop(true);
+    }
   }
 
   /// 프로젝트를 더는 볼 수 없어 사유를 알리고 이 화면을 닫는다. 위에 띄운 시트·

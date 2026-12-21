@@ -555,7 +555,8 @@ void main() {
       await tester.longPress(find.text('채널'));
       await tester.pumpAndSettle();
 
-      expect(find.textContaining('설정'), findsNothing);
+      expect(find.textContaining('프로젝트'), findsNothing);
+      expect(find.text('채널'), findsOneWidget);
     });
 
     testWidgets('프로젝트를 지우고 돌아오면 알리고 프로젝트 목록을 다시 읽는다', (tester) async {

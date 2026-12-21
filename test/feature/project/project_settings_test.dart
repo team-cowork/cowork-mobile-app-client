@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -38,6 +39,9 @@ class _FakeProjectGateway implements HttpClientAdapter {
   /// 요청별로 걸어 두면 그 상태 코드와 서버 사유(`message`)로 거절한다.
   final rejections = <String, (int, String)>{};
 
+  /// 요청별로 걸어 두면 그 응답을 Future 가 끝날 때까지 붙잡는다.
+  final gates = <String, Future<void>>{};
+
   @override
   Future<ResponseBody> fetch(
     RequestOptions options,
@@ -53,6 +57,7 @@ class _FakeProjectGateway implements HttpClientAdapter {
         bodies[call] = jsonDecode(utf8.decode(bytes)) as Map<String, dynamic>;
       }
     }
+    await gates[call];
     if (rejections[call] case (final status, final message)) {
       return _json({'message': message}, status);
     }
@@ -422,6 +427,27 @@ void main() {
       await tester.tap(find.text('프로젝트 설명'));
       await tester.pumpAndSettle();
       socket.push('project:deleted', {'projectId': 7, 'teamId': 1});
+      await tester.pumpAndSettle();
+
+      expect(find.text('프로젝트가 삭제됐어요.'), findsOneWidget);
+      expect(find.text('홈'), findsOneWidget);
+      expect(results, [null]);
+    });
+
+    testWidgets('삭제 응답보다 소켓 이벤트가 먼저 와도 한 번만 닫힌다', (tester) async {
+      final socket = FakeChatSocket();
+      final gateway = _FakeProjectGateway();
+      final gate = Completer<void>();
+      gateway.gates['DELETE /project/projects/7'] = gate.future;
+      final results = await pumpSettings(tester, gateway, socket: socket);
+
+      await tester.tap(find.text('프로젝트 삭제'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('삭제'));
+      await tester.pump();
+      socket.push('project:deleted', {'projectId': 7, 'teamId': 1});
+      await tester.pumpAndSettle();
+      gate.complete();
       await tester.pumpAndSettle();
 
       expect(find.text('프로젝트가 삭제됐어요.'), findsOneWidget);

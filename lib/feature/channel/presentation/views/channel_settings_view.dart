@@ -230,7 +230,10 @@ class ChannelSettingsView extends StatelessWidget {
       failureTitle: '채널을 삭제하지 못했어요.',
       action: () => repository.deleteChannel(channelId),
     );
-    if (deleted && context.mounted) context.pop(true);
+    // 그사이 소켓 삭제 이벤트로 이미 닫혔으면 아래 화면을 닫지 않는다.
+    if (deleted && context.mounted && ModalRoute.of(context)!.isCurrent) {
+      context.pop(true);
+    }
   }
 
   static String _levelLabel(NotificationLevel? level) => switch (level) {

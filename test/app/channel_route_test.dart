@@ -163,6 +163,24 @@ void main() {
       expect(find.text('채널을 삭제했어요.'), findsOneWidget);
     });
 
+    testWidgets('삭제 응답보다 삭제 이벤트가 먼저 와도 홈은 닫지 않는다', (tester) async {
+      final socket = FakeChatSocket();
+      final gate = Completer<void>();
+      final gateway = FakeMessageGateway()
+        ..callGates['DELETE /channel/channels/10'] = gate.future;
+      final router = await deleteFromSettings(tester, gateway, socket: socket);
+      await tester.pump();
+
+      socket.push('channel:deleted', {'channelId': 10, 'teamId': 1});
+      await tester.pumpAndSettle();
+      gate.complete();
+      await tester.pumpAndSettle();
+
+      expect(router.state.uri.path, '/');
+      expect(find.text('홈'), findsOneWidget);
+      expect(find.text('채널이 삭제됐어요.'), findsOneWidget);
+    });
+
     testWidgets('권한이 없어 거절되면 다이얼로그에 사유를 보이고 닫지 않는다', (tester) async {
       final gateway = FakeMessageGateway()
         ..rejections['DELETE /channel/channels/10'] = (403, '채널 삭제 권한이 없습니다.');
