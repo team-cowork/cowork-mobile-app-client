@@ -418,6 +418,7 @@ void main() {
       expect(find.text('팀 이름'), findsNothing);
       expect(find.text('팀 아이콘 변경'), findsNothing);
       expect(find.text('팀 삭제'), findsNothing);
+      expect(find.text('역할 관리'), findsNothing);
       expect(find.text('팀 정보는 관리 권한이 있는 멤버만 바꿀 수 있어요.'), findsOneWidget);
     });
 
@@ -451,6 +452,17 @@ void main() {
       expect(find.text('팀 이름'), findsOneWidget);
       expect(find.text('팀 아이콘 삭제'), findsOneWidget);
       expect(find.text('팀 삭제'), findsNothing);
+    });
+
+    testWidgets('역할 관리 권한이 있을 때만 역할 관리가 보인다', (tester) async {
+      final server = FakeTeamServer()
+        ..roles = [
+          roleJson(permissions: {'manage_roles': true}),
+        ];
+      await pumpSettings(tester, server);
+
+      expect(find.text('역할 관리'), findsOneWidget);
+      expect(find.text('팀 이름'), findsNothing);
     });
 
     testWidgets('팀 이름을 고치면 서버에 보내고 새 이름이 보인다', (tester) async {
