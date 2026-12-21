@@ -1118,6 +1118,22 @@ void main() {
       );
     });
 
+    testWidgets('서버가 거절하면 사유를 알리고 글을 입력창에 되돌린다', (tester) async {
+      final gateway = FakeMessageGateway();
+      gateway.channel['projectId'] = 7;
+      gateway.rejections['POST /chat/chat/channels/10/slash-commands'] = (
+        403,
+        'GitHub 이슈 생성 권한이 없습니다',
+      );
+      await pumpChannel(tester, gateway);
+
+      await tester.enterText(find.byType(TextField), '/issue 로그인 버그');
+      await tapComposerButton(tester);
+
+      expect(find.text('(403) GitHub 이슈 생성 권한이 없습니다'), findsOneWidget);
+      expect(input(tester).text, '/issue 로그인 버그');
+    });
+
     testWidgets('파일과 함께 보내면 보내지 않고 글과 파일을 입력창에 남긴다', (tester) async {
       final gateway = FakeMessageGateway();
       gateway.channel['projectId'] = 7;

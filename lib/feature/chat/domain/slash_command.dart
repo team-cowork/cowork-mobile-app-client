@@ -42,11 +42,12 @@ enum SlashCommand {
 /// `/issue` 로 읽은 이슈. [title] 은 비어 있을 수 있다.
 typedef IssueCommandInput = ({String title, String? body});
 
-final _issueCommand = RegExp(r'^/issue(?:\s+(.*))?$');
+final _issueCommand = RegExp(r'^/issue(?:\s+(.*))?$', caseSensitive: false);
 
 /// [text] 가 `/issue` 커맨드면 제목과 본문을, 아니면 null 을 준다.
 ///
-/// 첫 줄이 `/issue 제목` 이고 둘째 줄부터가 본문이다. 웹과 같은 규칙이다.
+/// 첫 줄이 `/issue 제목` 이고 둘째 줄부터가 본문이다. 휴대폰 자동 대문자로 `/Issue` 가 되어도
+/// 추천처럼 커맨드로 읽는다.
 IssueCommandInput? issueCommandOf(String text) {
   final [firstLine, ...rest] = text.trim().split('\n');
   final match = _issueCommand.firstMatch(firstLine.trim());

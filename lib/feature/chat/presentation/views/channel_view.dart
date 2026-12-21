@@ -896,7 +896,10 @@ class _EditMessageSheetState extends State<_EditMessageSheet> {
 
 /// 입력창. 고른 파일은 위에 모아 두었다가 글과 함께 한 메시지로 보낸다. 보내면 비운다.
 class _MessageComposer extends StatefulWidget {
-  const _MessageComposer({required this.pickFiles, this.showsCommands = true});
+  const _MessageComposer({
+    required this.pickFiles,
+    required this.showsCommands,
+  });
 
   final UploadFilesPicker pickFiles;
 

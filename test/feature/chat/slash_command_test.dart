@@ -40,6 +40,16 @@ void main() {
     test('제목이 없으면 빈 제목으로 읽는다', () {
       expect(issueCommandOf('/issue'), (title: '', body: null));
       expect(issueCommandOf('/issue   '), (title: '', body: null));
+      expect(issueCommandOf('/issue\n본문만'), (title: '', body: '본문만'));
+    });
+
+    test('대소문자를 가리지 않고, 줄바꿈이 \\r\\n 이어도 읽는다', () {
+      expect(issueCommandOf('/Issue 버그'), (title: '버그', body: null));
+      expect(issueCommandOf('/ISSUE 버그\r\n본문'), (title: '버그', body: '본문'));
+    });
+
+    test('이름 뒤에 빈칸이 없으면 커맨드가 아니다', () {
+      expect(issueCommandOf('/issue제목'), isNull);
     });
 
     test('/issue 가 아니면 null 이다', () {
