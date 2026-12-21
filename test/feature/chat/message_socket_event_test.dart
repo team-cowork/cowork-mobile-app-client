@@ -154,21 +154,11 @@ void main() {
       );
     });
 
-    test('필드가 빠졌거나 타입이 다르면 버린다', () {
+    test('메시지 id 나 미리보기 목록이 없으면 버린다', () {
       for (final data in <Map<String, dynamic>>[
         {'messageId': 'm1'},
         {'embeds': <dynamic>[]},
         {'messageId': 'm1', 'embeds': 'https://example.com'},
-        {
-          'messageId': 'm1',
-          'embeds': ['https://example.com'],
-        },
-        {
-          'messageId': 'm1',
-          'embeds': [
-            {'title': '주소 없음'},
-          ],
-        },
       ]) {
         expect(
           MessageSocketEvent.from((name: 'message:embeds:updated', data: data)),
@@ -176,6 +166,50 @@ void main() {
           reason: '$data',
         );
       }
+    });
+
+    test('형식이 틀린 미리보기만 빼고 읽는다', () {
+      final event = MessageSocketEvent.from((
+        name: 'message:embeds:updated',
+        data: {
+          'messageId': 'm1',
+          'embeds': [
+            'https://example.com',
+            {'title': '주소 없음'},
+            {'url': 'https://example.com/a', 'title': 3},
+            {'url': 'https://example.com/b'},
+          ],
+        },
+      ));
+
+      expect(
+        event,
+        isA<MessageEmbedsUpdated>().having(
+          (e) => [for (final embed in e.embeds) embed.url],
+          'urls',
+          ['https://example.com/b'],
+        ),
+      );
+    });
+
+    test('새 메시지에 틀린 미리보기가 있어도 메시지는 읽는다', () {
+      final event = MessageSocketEvent.from((
+        name: 'message',
+        data: {
+          '_id': 'm1',
+          'channelId': 10,
+          'content': '링크',
+          'createdAt': '2026-10-23T05:00:00.000Z',
+          'embeds': [
+            {'url': null},
+          ],
+        },
+      ));
+
+      expect(
+        event,
+        isA<MessageReceived>().having((e) => e.message.embeds, 'embeds', []),
+      );
     });
   });
 }

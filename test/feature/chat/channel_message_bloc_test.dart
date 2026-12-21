@@ -1884,6 +1884,21 @@ void main() {
       expect(titles(bloc, 'm1'), isEmpty);
     });
 
+    test('목록에 없는 메시지의 갱신은 무시한다', () async {
+      final socket = FakeChatSocket();
+      final bloc = await _loaded(FakeMessageGateway(), socket);
+      addTearDown(bloc.close);
+      final before = bloc.state;
+
+      socket.push('message:embeds:updated', {
+        'messageId': 'unknown',
+        'embeds': [embedJson('가')],
+      });
+      await pumpEventQueue();
+
+      expect(bloc.state, before);
+    });
+
     test('처음 불러오는 중에 온 갱신도 다 불러온 뒤 붙인다', () async {
       final socket = FakeChatSocket();
       final gateway = FakeMessageGateway();

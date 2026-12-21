@@ -54,9 +54,8 @@ class MessageEmbedCard extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisSize: MainAxisSize.min,
-                  spacing: AppSpacing.s4,
                   children: [
-                    if (embed.siteName case final siteName?)
+                    if (embed.siteName case final siteName?) ...[
                       Text(
                         siteName,
                         maxLines: 1,
@@ -65,13 +64,16 @@ class MessageEmbedCard extends StatelessWidget {
                           color: colors.onSurfaceVariant,
                         ),
                       ),
+                      const SizedBox(height: AppSpacing.s4),
+                    ],
                     Text(
                       embed.title ?? embed.url,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: AppFont.labelS.copyWith(color: colors.primary),
                     ),
-                    if (embed.description case final description?)
+                    if (embed.description case final description?) ...[
+                      const SizedBox(height: AppSpacing.s4),
                       Text(
                         description,
                         maxLines: 3,
@@ -80,11 +82,9 @@ class MessageEmbedCard extends StatelessWidget {
                           color: colors.onSurface,
                         ),
                       ),
-                    if (imageUrl != null)
-                      Padding(
-                        padding: const EdgeInsets.only(top: AppSpacing.s4),
-                        child: _PreviewImage(url: imageUrl),
-                      ),
+                    ],
+                    // 받기 전·받지 못한 이미지는 간격까지 없애도록 이미지가 직접 띄운다.
+                    if (imageUrl != null) _PreviewImage(url: imageUrl),
                   ],
                 ),
               ),
@@ -96,7 +96,8 @@ class MessageEmbedCard extends StatelessWidget {
   }
 }
 
-/// 대표 이미지. 사이트 원본 주소라 받지 못할 수 있고, 그러면 자리를 남기지 않는다.
+/// 대표 이미지. 사이트 원본 주소라 받지 못할 수 있고, 받기 전과 받지 못했을 때는 자리를
+/// 남기지 않는다.
 class _PreviewImage extends StatelessWidget {
   const _PreviewImage({required this.url});
 
@@ -104,24 +105,33 @@ class _PreviewImage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // 원본이 커도 카드 너비만큼만 풀어 메모리를 아낀다.
-    final cacheWidth =
-        (MessageEmbedCard.maxWidth * MediaQuery.devicePixelRatioOf(context))
-            .round();
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(AppRadius.r6),
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(
-          maxHeight: MessageEmbedCard.imageMaxHeight,
-        ),
-        child: Image.network(
-          url,
-          cacheWidth: cacheWidth,
-          fit: BoxFit.contain,
-          excludeFromSemantics: true,
-          errorBuilder: (context, error, stackTrace) => const SizedBox.shrink(),
-        ),
+    // 원본이 커도 보일 크기 안으로 비율을 지켜 줄여 풀어 메모리를 아낀다.
+    final ratio = MediaQuery.devicePixelRatioOf(context);
+    return Image(
+      image: ResizeImage(
+        NetworkImage(url),
+        width: (MessageEmbedCard.maxWidth * ratio).round(),
+        height: (MessageEmbedCard.imageMaxHeight * ratio).round(),
+        policy: ResizeImagePolicy.fit,
       ),
+      excludeFromSemantics: true,
+      frameBuilder: (context, child, frame, wasSynchronouslyLoaded) =>
+          frame == null && !wasSynchronouslyLoaded
+          ? const SizedBox.shrink()
+          : Padding(
+              padding: const EdgeInsets.only(top: AppSpacing.s8),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(AppRadius.r6),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(
+                    maxHeight: MessageEmbedCard.imageMaxHeight,
+                  ),
+                  child: child,
+                ),
+              ),
+            ),
+      fit: BoxFit.contain,
+      errorBuilder: (context, error, stackTrace) => const SizedBox.shrink(),
     );
   }
 }

@@ -37,7 +37,7 @@ abstract class MessageResponse with _$MessageResponse {
     @Default([]) List<AttachmentResponse> attachments,
 
     /// 링크 미리보기. 저장 직후에는 비어 있고 `message:embeds:updated` 로 채워진다.
-    @Default([]) List<EmbedResponse> embeds,
+    @JsonKey(fromJson: embedsFromJson) @Default([]) List<EmbedResponse> embeds,
     required DateTime createdAt,
 
     /// 스레드 답글이면 부모 메시지 id. 최상위 메시지는 null.

@@ -21,7 +21,7 @@ mixin _$MessageResponse {
  WebhookAuthorResponse? get webhook; String get content;/// `TEXT` / `FILE` / `SYSTEM`. 시스템 메시지는 사람이 쓴 게 아니다.
  String get type;/// 붙은 파일. `FILE` 메시지는 [content] 가 비어 있을 수 있다.
  List<AttachmentResponse> get attachments;/// 링크 미리보기. 저장 직후에는 비어 있고 `message:embeds:updated` 로 채워진다.
- List<EmbedResponse> get embeds; DateTime get createdAt;/// 스레드 답글이면 부모 메시지 id. 최상위 메시지는 null.
+@JsonKey(fromJson: embedsFromJson) List<EmbedResponse> get embeds; DateTime get createdAt;/// 스레드 답글이면 부모 메시지 id. 최상위 메시지는 null.
  String? get parentMessageId;/// 보낸 쪽이 붙인 멱등성 키. 내가 보낸 메시지를 맞춰 볼 때 쓴다.
  String? get clientMessageId;/// 채널에 고정된 메시지인지.
  bool get isPinned;/// 이모지 반응. 이모지마다 하나씩이다.
@@ -58,7 +58,7 @@ abstract mixin class $MessageResponseCopyWith<$Res>  {
   factory $MessageResponseCopyWith(MessageResponse value, $Res Function(MessageResponse) _then) = _$MessageResponseCopyWithImpl;
 @useResult
 $Res call({
-@JsonKey(name: '_id') String id, int channelId, int? authorId, WebhookAuthorResponse? webhook, String content, String type, List<AttachmentResponse> attachments, List<EmbedResponse> embeds, DateTime createdAt, String? parentMessageId, String? clientMessageId, bool isPinned, List<ReactionResponse> reactions
+@JsonKey(name: '_id') String id, int channelId, int? authorId, WebhookAuthorResponse? webhook, String content, String type, List<AttachmentResponse> attachments,@JsonKey(fromJson: embedsFromJson) List<EmbedResponse> embeds, DateTime createdAt, String? parentMessageId, String? clientMessageId, bool isPinned, List<ReactionResponse> reactions
 });
 
 
@@ -187,7 +187,7 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function(@JsonKey(name: '_id')  String id,  int channelId,  int? authorId,  WebhookAuthorResponse? webhook,  String content,  String type,  List<AttachmentResponse> attachments,  List<EmbedResponse> embeds,  DateTime createdAt,  String? parentMessageId,  String? clientMessageId,  bool isPinned,  List<ReactionResponse> reactions)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function(@JsonKey(name: '_id')  String id,  int channelId,  int? authorId,  WebhookAuthorResponse? webhook,  String content,  String type,  List<AttachmentResponse> attachments, @JsonKey(fromJson: embedsFromJson)  List<EmbedResponse> embeds,  DateTime createdAt,  String? parentMessageId,  String? clientMessageId,  bool isPinned,  List<ReactionResponse> reactions)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _MessageResponse() when $default != null:
 return $default(_that.id,_that.channelId,_that.authorId,_that.webhook,_that.content,_that.type,_that.attachments,_that.embeds,_that.createdAt,_that.parentMessageId,_that.clientMessageId,_that.isPinned,_that.reactions);case _:
@@ -208,7 +208,7 @@ return $default(_that.id,_that.channelId,_that.authorId,_that.webhook,_that.cont
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function(@JsonKey(name: '_id')  String id,  int channelId,  int? authorId,  WebhookAuthorResponse? webhook,  String content,  String type,  List<AttachmentResponse> attachments,  List<EmbedResponse> embeds,  DateTime createdAt,  String? parentMessageId,  String? clientMessageId,  bool isPinned,  List<ReactionResponse> reactions)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function(@JsonKey(name: '_id')  String id,  int channelId,  int? authorId,  WebhookAuthorResponse? webhook,  String content,  String type,  List<AttachmentResponse> attachments, @JsonKey(fromJson: embedsFromJson)  List<EmbedResponse> embeds,  DateTime createdAt,  String? parentMessageId,  String? clientMessageId,  bool isPinned,  List<ReactionResponse> reactions)  $default,) {final _that = this;
 switch (_that) {
 case _MessageResponse():
 return $default(_that.id,_that.channelId,_that.authorId,_that.webhook,_that.content,_that.type,_that.attachments,_that.embeds,_that.createdAt,_that.parentMessageId,_that.clientMessageId,_that.isPinned,_that.reactions);case _:
@@ -228,7 +228,7 @@ return $default(_that.id,_that.channelId,_that.authorId,_that.webhook,_that.cont
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function(@JsonKey(name: '_id')  String id,  int channelId,  int? authorId,  WebhookAuthorResponse? webhook,  String content,  String type,  List<AttachmentResponse> attachments,  List<EmbedResponse> embeds,  DateTime createdAt,  String? parentMessageId,  String? clientMessageId,  bool isPinned,  List<ReactionResponse> reactions)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function(@JsonKey(name: '_id')  String id,  int channelId,  int? authorId,  WebhookAuthorResponse? webhook,  String content,  String type,  List<AttachmentResponse> attachments, @JsonKey(fromJson: embedsFromJson)  List<EmbedResponse> embeds,  DateTime createdAt,  String? parentMessageId,  String? clientMessageId,  bool isPinned,  List<ReactionResponse> reactions)?  $default,) {final _that = this;
 switch (_that) {
 case _MessageResponse() when $default != null:
 return $default(_that.id,_that.channelId,_that.authorId,_that.webhook,_that.content,_that.type,_that.attachments,_that.embeds,_that.createdAt,_that.parentMessageId,_that.clientMessageId,_that.isPinned,_that.reactions);case _:
@@ -243,7 +243,7 @@ return $default(_that.id,_that.channelId,_that.authorId,_that.webhook,_that.cont
 
 @JsonSerializable(checked: true)
 class _MessageResponse extends MessageResponse {
-  const _MessageResponse({@JsonKey(name: '_id') required this.id, required this.channelId, this.authorId, this.webhook, this.content = '', this.type = 'TEXT', final  List<AttachmentResponse> attachments = const [], final  List<EmbedResponse> embeds = const [], required this.createdAt, this.parentMessageId, this.clientMessageId, this.isPinned = false, final  List<ReactionResponse> reactions = const []}): _attachments = attachments,_embeds = embeds,_reactions = reactions,super._();
+  const _MessageResponse({@JsonKey(name: '_id') required this.id, required this.channelId, this.authorId, this.webhook, this.content = '', this.type = 'TEXT', final  List<AttachmentResponse> attachments = const [], @JsonKey(fromJson: embedsFromJson) final  List<EmbedResponse> embeds = const [], required this.createdAt, this.parentMessageId, this.clientMessageId, this.isPinned = false, final  List<ReactionResponse> reactions = const []}): _attachments = attachments,_embeds = embeds,_reactions = reactions,super._();
   factory _MessageResponse.fromJson(Map<String, dynamic> json) => _$MessageResponseFromJson(json);
 
 /// MongoDB ObjectId.
@@ -268,7 +268,7 @@ class _MessageResponse extends MessageResponse {
 /// 링크 미리보기. 저장 직후에는 비어 있고 `message:embeds:updated` 로 채워진다.
  final  List<EmbedResponse> _embeds;
 /// 링크 미리보기. 저장 직후에는 비어 있고 `message:embeds:updated` 로 채워진다.
-@override@JsonKey() List<EmbedResponse> get embeds {
+@override@JsonKey(fromJson: embedsFromJson) List<EmbedResponse> get embeds {
   if (_embeds is EqualUnmodifiableListView) return _embeds;
   // ignore: implicit_dynamic_type
   return EqualUnmodifiableListView(_embeds);
@@ -324,7 +324,7 @@ abstract mixin class _$MessageResponseCopyWith<$Res> implements $MessageResponse
   factory _$MessageResponseCopyWith(_MessageResponse value, $Res Function(_MessageResponse) _then) = __$MessageResponseCopyWithImpl;
 @override @useResult
 $Res call({
-@JsonKey(name: '_id') String id, int channelId, int? authorId, WebhookAuthorResponse? webhook, String content, String type, List<AttachmentResponse> attachments, List<EmbedResponse> embeds, DateTime createdAt, String? parentMessageId, String? clientMessageId, bool isPinned, List<ReactionResponse> reactions
+@JsonKey(name: '_id') String id, int channelId, int? authorId, WebhookAuthorResponse? webhook, String content, String type, List<AttachmentResponse> attachments,@JsonKey(fromJson: embedsFromJson) List<EmbedResponse> embeds, DateTime createdAt, String? parentMessageId, String? clientMessageId, bool isPinned, List<ReactionResponse> reactions
 });
 
 

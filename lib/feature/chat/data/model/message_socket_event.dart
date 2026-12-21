@@ -56,18 +56,11 @@ sealed class MessageSocketEvent {
     if (data case {
       'messageId': final String messageId,
       'embeds': final List<dynamic> embeds,
-    } when embeds.every((embed) => embed is Map<String, dynamic>)) {
-      try {
-        return MessageEmbedsUpdated(
-          messageId: messageId,
-          embeds: [
-            for (final embed in embeds)
-              EmbedResponse.fromJson(embed as Map<String, dynamic>),
-          ],
-        );
-      } on CheckedFromJsonException {
-        return null;
-      }
+    }) {
+      return MessageEmbedsUpdated(
+        messageId: messageId,
+        embeds: embedsFromJson(embeds),
+      );
     }
     return null;
   }
@@ -121,7 +114,7 @@ final class MessageEdited extends MessageSocketEvent {
   final String content;
 }
 
-/// 메시지 링크 미리보기가 새로 만들어졌다. (`message:embeds:updated`)
+/// 메시지 링크 미리보기가 바뀌었다. (`message:embeds:updated`)
 ///
 /// 서버가 메시지를 저장한 뒤(또는 링크가 바뀌게 고친 뒤) 링크를 읽어 보낸다. [embeds]
 /// 는 그 메시지의 미리보기 전체이고, 비어 있으면 미리보기를 지운다. payload 에 채널

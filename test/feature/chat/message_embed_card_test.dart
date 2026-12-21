@@ -1,5 +1,6 @@
 import 'package:cowork_app/feature/chat/domain/chat_embed.dart';
 import 'package:cowork_app/feature/chat/domain/chat_message.dart';
+import 'package:cowork_app/feature/chat/presentation/utils/embed_link_opener.dart';
 import 'package:cowork_app/feature/chat/presentation/widgets/chat_message_row.dart';
 import 'package:cowork_app/feature/chat/presentation/widgets/message_embed_card.dart';
 import 'package:cowork_app/shared/domain/enums/chat_avatar_color.dart';
@@ -80,6 +81,10 @@ void main() {
   });
 
   testWidgets('대표 이미지를 받지 못하면 자리를 남기지 않는다', (tester) async {
+    const plain = ChatEmbed(url: 'https://example.com/a', title: '제목');
+    await pumpRow(tester, [plain]);
+    final height = tester.getSize(find.byType(MessageEmbedCard)).height;
+
     await pumpRow(tester, [
       const ChatEmbed(
         url: 'https://example.com/a',
@@ -93,7 +98,35 @@ void main() {
 
     expect(find.byType(Image), findsOneWidget);
     expect(tester.takeException(), isNull);
-    final image = tester.getSize(find.byType(Image));
-    expect(image.height, 0);
+    expect(tester.getSize(find.byType(MessageEmbedCard)).height, height);
+  });
+
+  group('링크 열기는', () {
+    const embed = ChatEmbed(url: 'https://example.com/a');
+
+    test('열리면 알릴 것이 없다', () async {
+      final opened = <Uri>[];
+      final failure = await openEmbedLink(embed, (url) async {
+        opened.add(url);
+        return true;
+      });
+
+      expect(failure, isNull);
+      expect(opened, [Uri.parse('https://example.com/a')]);
+    });
+
+    test('열 앱이 없으면 그렇게 알린다', () async {
+      expect(
+        await openEmbedLink(embed, (_) async => false),
+        '링크를 열 수 있는 앱이 없어요.',
+      );
+    });
+
+    test('여는 중 오류가 나면 열지 못했다고 알린다', () async {
+      expect(
+        await openEmbedLink(embed, (_) => Future.error(StateError('실패'))),
+        '링크를 열지 못했어요.',
+      );
+    });
   });
 }

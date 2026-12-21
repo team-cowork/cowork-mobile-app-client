@@ -33,11 +33,7 @@ _MessageResponse _$MessageResponseFromJson(
     ),
     embeds: $checkedConvert(
       'embeds',
-      (v) =>
-          (v as List<dynamic>?)
-              ?.map((e) => EmbedResponse.fromJson(e as Map<String, dynamic>))
-              .toList() ??
-          const [],
+      (v) => v == null ? const [] : embedsFromJson(v),
     ),
     createdAt: $checkedConvert('createdAt', (v) => DateTime.parse(v as String)),
     parentMessageId: $checkedConvert('parentMessageId', (v) => v as String?),

@@ -25,3 +25,20 @@ abstract class EmbedResponse with _$EmbedResponse {
   factory EmbedResponse.fromJson(Map<String, dynamic> json) =>
       _$EmbedResponseFromJson(json);
 }
+
+/// 미리보기 목록. 미리보기는 꾸밈이라 형식이 틀린 항목만 빼고, 목록이 아니면 빈 목록이다.
+/// 하나가 틀려도 메시지나 목록 전체를 버리지 않는다.
+List<EmbedResponse> embedsFromJson(Object? json) => [
+  if (json is List)
+    for (final item in json)
+      if (_embedOf(item) case final embed?) embed,
+];
+
+EmbedResponse? _embedOf(Object? json) {
+  if (json is! Map<String, dynamic>) return null;
+  try {
+    return EmbedResponse.fromJson(json);
+  } on CheckedFromJsonException {
+    return null;
+  }
+}
