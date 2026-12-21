@@ -168,6 +168,18 @@ class ChannelSettingsView extends StatelessWidget {
                           ],
                         ),
                         SettingsSection(
+                          title: '연동',
+                          children: [
+                            SettingsTile(
+                              label: '웹훅',
+                              trailing: _chevron,
+                              onTap: () => context.push(
+                                '/chat/channel/$channelId/settings/webhooks',
+                              ),
+                            ),
+                          ],
+                        ),
+                        SettingsSection(
                           title: '멤버',
                           children: [
                             SettingsTile(
