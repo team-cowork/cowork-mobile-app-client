@@ -557,7 +557,7 @@ void main() {
   test('메시지를 보여 주지 않는 종류의 채널은 열거나 새 메시지가 와도 읽음으로 알리지 않는다', () async {
     const read = 'POST /chat/chat/channels/10/read';
     final gateway = FakeMessageGateway();
-    gateway.channel['viewType'] = 'FILE_SHARE';
+    gateway.channel['viewType'] = 'ACCOUNT_SHARE';
     final socket = FakeChatSocket();
     final bloc = _bloc(gateway, socket)
       ..add(const ChannelMessageEvent.requested());
@@ -565,7 +565,7 @@ void main() {
     await bloc.stream.firstWhere((s) => s is AsyncSuccess<ChannelConversation>);
     await pumpEventQueue();
 
-    expect(_data(bloc).type, ChannelType.file);
+    expect(_data(bloc).type, ChannelType.accountShare);
     expect(gateway.calls, isNot(contains(read)));
 
     socket.push('message', messageJson('m3', 2, '파일을 올렸어요'));

@@ -376,7 +376,7 @@ void main() {
 
     testWidgets('앱에서 아직 열 수 없는 종류는 안내를 보인다', (tester) async {
       final gateway = FakeMessageGateway(messages: [otherMessage]);
-      gateway.channel['viewType'] = 'FILE_SHARE';
+      gateway.channel['viewType'] = 'ACCOUNT_SHARE';
       await pumpChannel(tester, gateway);
 
       expect(find.text('아직 앱에서 열 수 없는 채널이에요'), findsOneWidget);

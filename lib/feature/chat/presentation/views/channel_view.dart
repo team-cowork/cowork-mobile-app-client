@@ -27,6 +27,7 @@ import '../blocs/channel_typing/channel_typing_bloc.dart';
 import '../utils/attachment_opener.dart';
 import '../widgets/attachment_image_preview.dart';
 import '../widgets/chat_message_row.dart';
+import '../widgets/file_share_channel_body.dart';
 
 class ChannelView extends StatelessWidget {
   const ChannelView({
@@ -149,8 +150,21 @@ class ChannelView extends StatelessWidget {
                     child: _MessageList(data: data, openUrl: openUrl),
                   ),
                 ],
+                // 파일 공유 채널은 올라온 파일을 모아 보여 준다. 올리기는 이 대화 Bloc 이 한다.
+                ChannelType.file => [
+                  Expanded(
+                    child: FileShareChannelBody(
+                      channelId: channelId,
+                      uploads: [
+                        for (final message in data.messages)
+                          if (message.upload != null) message,
+                      ],
+                      openUrl: openUrl,
+                      pickFiles: pickFiles,
+                    ),
+                  ),
+                ],
                 // 종류를 모두 적어, 새 종류가 생기면 어디에 보일지 컴파일 단계에서 정하게 한다.
-                ChannelType.file ||
                 ChannelType.accountShare ||
                 ChannelType.meetingNote ||
                 ChannelType.voice => const [
@@ -208,7 +222,7 @@ class ChannelView extends StatelessWidget {
   }
 }
 
-/// 앱에서 아직 열 수 없는 종류(파일·계정 공유·회의록·음성)의 채널 본문.
+/// 앱에서 아직 열 수 없는 종류(계정 공유·회의록·음성)의 채널 본문.
 class _UnsupportedChannel extends StatelessWidget {
   const _UnsupportedChannel();
 

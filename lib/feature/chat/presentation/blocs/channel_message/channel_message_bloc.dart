@@ -1105,8 +1105,9 @@ class ChannelMessageBloc
   }
 
   /// 채널 화면이 이 채널의 메시지를 보여 주는지. 채널을 아직 못 읽었으면 false.
+  /// 파일 공유 채널은 메시지 대신 거기 붙은 파일을 보여 주므로 본 것으로 친다.
   bool get _showsMessages => switch (_header?.type) {
-    ChannelType.chat || ChannelType.webhook => true,
+    ChannelType.chat || ChannelType.webhook || ChannelType.file => true,
     _ => false,
   };
 
