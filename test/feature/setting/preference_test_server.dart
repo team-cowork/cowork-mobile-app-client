@@ -27,6 +27,11 @@ class FakePreferenceServer implements HttpClientAdapter {
   /// 요청별로 걸어 두면 그 상태 코드와 사유(preference 형식 `error`)로 거절한다.
   final rejections = <String, (int, String)>{};
 
+  /// 요청별로 걸어 두면 그 요청 한 번만 이 Future 가 끝날 때까지 붙잡고, 같이 걸어 둔
+  /// [rejectionsOnce] 가 있으면 그것으로 거절한다. 늦게 실패하는 요청을 흉내 낸다.
+  final gatesOnce = <String, Future<void>>{};
+  final rejectionsOnce = <String, (int, String)>{};
+
   @override
   Future<ResponseBody> fetch(
     RequestOptions options,
@@ -44,7 +49,10 @@ class FakePreferenceServer implements HttpClientAdapter {
         bodies[call] = sent;
       }
     }
-    if (rejections[call] case (final status, final reason)) {
+    final gate = gatesOnce.remove(call);
+    final once = rejectionsOnce.remove(call);
+    await gate;
+    if (once ?? rejections[call] case (final status, final reason)) {
       return _json({'error': reason}, status);
     }
 

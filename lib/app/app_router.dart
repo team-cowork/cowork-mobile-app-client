@@ -20,6 +20,7 @@ import '../feature/profile/presentation/views/edit_profile_view.dart';
 import '../feature/search/presentation/views/search_view.dart';
 import '../feature/setting/presentation/views/settings_view.dart';
 import '../feature/team/presentation/views/team_invite_view.dart';
+import '../feature/team/presentation/views/team_preference_view.dart';
 import '../feature/team/presentation/views/team_settings_view.dart';
 import 'auth_gate.dart';
 
@@ -147,6 +148,13 @@ final GoRouter appRouter = GoRouter(
       redirect: (context, state) => _teamIdPathOf(state) == null ? '/' : null,
       builder: (context, state) =>
           TeamInviteView(teamId: _teamIdPathOf(state)!),
+    ),
+    // 팀 설정 `세부 설정`. id 가 숫자가 아니면 홈으로 보낸다.
+    GoRoute(
+      path: '/teams/:teamId/preferences',
+      redirect: (context, state) => _teamIdPathOf(state) == null ? '/' : null,
+      builder: (context, state) =>
+          TeamPreferenceView(teamId: _teamIdPathOf(state)!),
     ),
   ],
 );
