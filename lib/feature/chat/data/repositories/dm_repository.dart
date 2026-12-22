@@ -48,20 +48,4 @@ class DmRepository {
     );
     return channel.id;
   }
-
-  /// 내가 차단한 사용자 id.
-  Future<Set<int>> fetchBlockedUserIds() async => {
-    for (final id in unwrapRawListPayload(
-      (await _chat.get<String>('/chat/block')).data ?? '',
-    ))
-      if (id is num) id.toInt(),
-  };
-
-  /// [targetUserId] 를 차단한다. 그 사람이 내게 보내는 DM 은 서버가 거절한다.
-  Future<void> blockUser(int targetUserId) =>
-      _chat.post<String>('/chat/block/$targetUserId');
-
-  /// [targetUserId] 의 차단을 푼다.
-  Future<void> unblockUser(int targetUserId) =>
-      _chat.delete<String>('/chat/block/$targetUserId');
 }

@@ -16,9 +16,6 @@ class FakeDmGateway implements HttpClientAdapter {
 
   final users = <int, String>{2: '서연', 3: '도윤', 4: '민재'};
 
-  /// 내가 차단한 사용자 id. 차단·해제 요청이 바꾼다.
-  final blockedIds = <int>{};
-
   final calls = <String>[];
   final bodies = <String, Map<String, dynamic>>{};
 
@@ -43,18 +40,11 @@ class FakeDmGateway implements HttpClientAdapter {
     }
     if (call == failing) return _json({'message': '서버 오류'}, 500);
 
-    if (path.startsWith('/chat/chat/block/')) {
-      final id = int.parse(path.split('/').last);
-      if (options.method == 'POST') blockedIds.add(id);
-      if (options.method == 'DELETE') blockedIds.remove(id);
-      return ResponseBody.fromString('', 204);
-    }
     if (options.method == 'DELETE' && path.startsWith('/chat/chat/dms/')) {
       return ResponseBody.fromString('', 204);
     }
     return switch (call) {
       'GET /chat/chat/dms' => _ok(conversations),
-      'GET /chat/chat/block' => _ok(blockedIds.toList()),
       'POST /channel/dms' => _ok({'id': 77, 'name': 'DM', 'viewType': 'TEXT'}),
       'GET /user/users/batch' => _ok({
         'users': [

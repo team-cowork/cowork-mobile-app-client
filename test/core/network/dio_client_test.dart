@@ -19,17 +19,4 @@ void main() {
       'https://example.test/api/user',
     );
   });
-
-  test('원소를 가리지 않는 목록은 감싼 응답과 그냥 배열 모두 읽는다', () {
-    expect(unwrapRawListPayload('{"data":[2,5]}'), [2, 5]);
-    expect(unwrapRawListPayload('[2,5]'), [2, 5]);
-    expect(unwrapRawListPayload(''), isEmpty);
-    expect(unwrapRawListPayload('{"data":{}}'), isEmpty);
-  });
-
-  test('객체 목록은 객체가 아닌 원소를 뺀다', () {
-    expect(unwrapListPayload('{"data":[{"id":1},2]}'), [
-      {'id': 1},
-    ]);
-  });
 }

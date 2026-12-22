@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:cowork_app/core/network/chat_socket.dart';
 import 'package:cowork_app/feature/channel/data/repositories/channel_repository.dart';
-import 'package:cowork_app/feature/chat/data/repositories/dm_repository.dart';
 import 'package:cowork_app/feature/chat/data/repositories/message_repository.dart';
 import 'package:cowork_app/feature/chat/presentation/views/channel_view.dart';
 import 'package:cowork_app/feature/chat/presentation/views/pinned_messages_view.dart';
@@ -44,12 +43,6 @@ void main() {
             ),
           ),
           RepositoryProvider.value(value: chatFileRepositoryOf(gateway)),
-          RepositoryProvider.value(
-            value: DmRepository.withDio(
-              chat: messageDio(gateway, 'chat'),
-              channel: messageDio(gateway, 'channel'),
-            ),
-          ),
           RepositoryProvider.value(
             value: ProfileRepository.withDio(messageDio(gateway, 'user')),
           ),
@@ -1052,107 +1045,6 @@ void main() {
         'typing:stop 10',
         'leave 10',
       ]);
-    });
-  });
-
-  group('DM 상대 차단', () {
-    /// 나(1)와 도윤(2)의 DM 채널 10.
-    FakeMessageGateway dmGateway() =>
-        FakeMessageGateway(messages: [otherMessage])
-          ..memberIds.removeWhere((id) => id == 3);
-
-    testWidgets('메뉴에서 차단하면 한 번 더 묻고 차단한 뒤 입력창 위에 알린다', (tester) async {
-      final gateway = dmGateway();
-      await pumpChannel(tester, gateway, dmName: '도윤', isDirect: true);
-      expect(find.text('차단한 사용자예요. 상대가 보내는 DM을 받지 않아요.'), findsNothing);
-
-      await tester.tap(find.bySemanticsLabel('대화 설정'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('차단하기'));
-      await tester.pumpAndSettle();
-      expect(find.text('도윤님을 차단할까요?'), findsOneWidget);
-      await tester.tap(find.text('차단'));
-      await tester.pumpAndSettle();
-
-      expect(gateway.blockedIds, {2});
-      expect(find.text('차단했어요. 상대가 보내는 DM을 받지 않아요.'), findsOneWidget);
-      expect(find.text('차단한 사용자예요. 상대가 보내는 DM을 받지 않아요.'), findsOneWidget);
-      // 서버는 차단한 쪽이 보내는 메시지를 막지 않아 입력창은 그대로 둔다.
-      expect(find.text('메시지를 입력하세요'), findsOneWidget);
-    });
-
-    testWidgets('차단 확인을 취소하면 요청을 보내지 않는다', (tester) async {
-      final gateway = dmGateway();
-      await pumpChannel(tester, gateway, dmName: '도윤', isDirect: true);
-
-      await tester.tap(find.bySemanticsLabel('대화 설정'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('차단하기'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('취소'));
-      await tester.pumpAndSettle();
-
-      expect(gateway.blockedIds, isEmpty);
-      expect(gateway.calls, isNot(contains('POST /chat/chat/block/2')));
-    });
-
-    testWidgets('차단한 상대면 메뉴에서 바로 차단을 푼다', (tester) async {
-      final gateway = dmGateway()..blockedIds.add(2);
-      await pumpChannel(tester, gateway, dmName: '도윤', isDirect: true);
-      expect(find.text('차단한 사용자예요. 상대가 보내는 DM을 받지 않아요.'), findsOneWidget);
-
-      await tester.tap(find.bySemanticsLabel('대화 설정'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('차단 해제'));
-      await tester.pumpAndSettle();
-
-      expect(gateway.blockedIds, isEmpty);
-      expect(find.text('차단을 풀었어요.'), findsOneWidget);
-      expect(find.text('차단한 사용자예요. 상대가 보내는 DM을 받지 않아요.'), findsNothing);
-    });
-
-    testWidgets('상대가 나를 차단해 보내기가 거절되면 서버 사유를 알린다', (tester) async {
-      final gateway = dmGateway()
-        ..rejections['POST /chat/chat/channels/10/messages'] = (
-          403,
-          '상대방이 회원님을 차단하여 메시지를 보낼 수 없습니다',
-        );
-      await pumpChannel(tester, gateway, dmName: '도윤', isDirect: true);
-
-      await tester.enterText(find.byType(TextField), '안녕');
-      await tester.tap(
-        find
-            .descendant(
-              of: find.byType(CoworkMessageComposer),
-              matching: find.byType(InkWell),
-            )
-            .last,
-      );
-      await tester.pumpAndSettle();
-
-      expect(find.text('(403) 상대방이 회원님을 차단하여 메시지를 보낼 수 없습니다'), findsOneWidget);
-    });
-
-    testWidgets('차단 상태를 못 읽었으면 메뉴 대신 알리고 다시 읽는다', (tester) async {
-      final gateway = dmGateway()..failingOnce.add('GET /chat/chat/block');
-      await pumpChannel(tester, gateway, dmName: '도윤', isDirect: true);
-
-      await tester.tap(find.bySemanticsLabel('대화 설정'));
-      await tester.pumpAndSettle();
-
-      expect(find.text('차단 상태를 불러오지 못했어요. 잠시 후 다시 시도해 주세요.'), findsOneWidget);
-      expect(find.text('차단하기'), findsNothing);
-      expect(
-        gateway.calls.where((call) => call == 'GET /chat/chat/block'),
-        hasLength(2),
-      );
-    });
-
-    testWidgets('채널이면 차단 상태를 읽지 않는다', (tester) async {
-      final gateway = FakeMessageGateway(messages: [otherMessage]);
-      await pumpChannel(tester, gateway);
-
-      expect(gateway.calls, isNot(contains('GET /chat/chat/block')));
     });
   });
 }
