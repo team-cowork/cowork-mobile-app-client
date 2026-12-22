@@ -500,4 +500,45 @@ void main() {
     expect(find.text('초대받은 팀'), findsOneWidget);
     expect(find.text('아직 속한 팀이 없어요'), findsNothing);
   });
+
+  testWidgets('프로젝트 그룹 헤더의 검색은 그 프로젝트 범위로 검색 화면을 연다', (tester) async {
+    final server = FakeChatServer()
+      ..projects[1] = [
+        {'id': 5, 'name': '앱 & 웹'},
+      ];
+    final router = GoRouter(
+      routes: [
+        GoRoute(
+          path: '/',
+          builder: (_, _) => const ChatView(),
+          routes: [
+            GoRoute(
+              path: 'search',
+              builder: (_, state) => Scaffold(
+                body: Text(
+                  [
+                    for (final key in ['teamId', 'projectId', 'projectName'])
+                      '$key=${state.uri.queryParameters[key]}',
+                  ].join(' '),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+    addTearDown(router.dispose);
+    await tester.pumpWidget(
+      chatTestApp(server, router: router, theme: AppTheme.dark()),
+    );
+    await tester.pumpAndSettle();
+
+    // 프로젝트 밖 채널 그룹은 상단 검색을 쓴다.
+    expect(find.bySemanticsLabel('채널 에서 메시지 검색'), findsNothing);
+
+    await tester.tap(find.bySemanticsLabel('앱 & 웹 에서 메시지 검색'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('teamId=1 projectId=5 projectName=앱 & 웹'), findsOneWidget);
+  });
 }
