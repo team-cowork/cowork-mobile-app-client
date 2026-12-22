@@ -809,5 +809,23 @@ void main() {
 
       expect(_data(bloc).isArchived, isTrue);
     });
+
+    test('스레드를 읽지 못한 채 열었어도 다시 붙어 없음을 확인하면 이름을 바꿀 때 바로 만든다', () async {
+      final gateway = _gateway();
+      gateway.failingOnce.add('GET /channel/channels/10/threads');
+      final socket = FakeChatSocket();
+      final bloc = await _loaded(gateway, socket);
+      addTearDown(bloc.close);
+
+      socket.reconnect();
+      await pumpEventQueue();
+      gateway.calls.clear();
+      bloc.add(const ThreadEvent.renamed('배포 논의'));
+      await pumpEventQueue();
+
+      // 다시 붙을 때 없음을 확인했으니 또 읽지 않는다.
+      expect(gateway.calls, ['POST /channel/channels/10/threads']);
+      expect(_data(bloc).name, '배포 논의');
+    });
   });
 }
