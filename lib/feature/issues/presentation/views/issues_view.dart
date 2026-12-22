@@ -76,7 +76,12 @@ class _IssuesViewState extends State<IssuesView> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                IssuesHeader(projectLabel: target?.label ?? '연결된 저장소 없음'),
+                IssuesHeader(
+                  projectLabel: target?.label ?? '연결된 저장소 없음',
+                  onPullsTap: target == null
+                      ? null
+                      : () => context.push('/pulls', extra: target),
+                ),
                 if (target == null)
                   const Expanded(
                     child: Center(

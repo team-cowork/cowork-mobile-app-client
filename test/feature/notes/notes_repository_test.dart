@@ -193,6 +193,58 @@ void main() {
     expect(repository.fetchNotes(), throwsA(isA<DioException>()));
   });
 
+  group('채널을 정해 읽기', () {
+    test('팀·채널 목록을 훑지 않고 그 채널의 회의록만 읽는다', () async {
+      final server = FakeNotesServer();
+      server.notes.add({
+        'id': 9,
+        'channelId': 11,
+        'title': '주간 회의 기록',
+        'createdBy': 2,
+        'createdAt': '2026-03-20T09:00:00Z',
+        'content': '{}',
+      });
+
+      final notes = await notesRepositoryOf(server).fetchNotes(channelId: 11);
+
+      expect(notes.map((note) => note.title), ['주간 회의 기록']);
+      expect(notes.single.author.name, '도윤');
+      expect(
+        [
+          for (final (_, path, _) in server.requests)
+            if (!path.startsWith('/user/')) path,
+        ],
+        ['/channel/channels/11/meeting-notes'],
+      );
+    });
+
+    test('그 채널의 회의록을 최신순으로 준다', () async {
+      final notes = await notesRepositoryOf(
+        FakeNotesServer(),
+      ).fetchNotes(channelId: 10);
+
+      expect(notes.map((note) => note.title), [
+        '2026 1분기 킥오프 회의',
+        '디자인 시스템 리뷰',
+        '스프린트 회고 #3',
+      ]);
+    });
+
+    // 채널 하나만 보는 화면에서 빈 목록으로 바꾸면 실패가 `회의록 없음`으로 보인다.
+    for (final status in [403, 404, 500]) {
+      test('$status 로 못 읽으면 빈 목록 대신 그대로 던진다', () async {
+        final repository = notesRepositoryOf(
+          _Server({'/channel/channels/10/meeting-notes': (status, null)}),
+        );
+
+        expect(
+          repository.fetchNotes(channelId: 10),
+          throwsA(isA<DioException>()),
+        );
+      });
+    }
+  });
+
   test('회의록 채널만 골라 준다', () async {
     final channels = await notesRepositoryOf(
       FakeNotesServer(),

@@ -1038,6 +1038,9 @@ class ChannelMessageBloc
         if (index == -1 || _messages[index].isPinned == pinned) return false;
         _messages[index] = _messages[index].copyWith(isPinned: pinned);
         return true;
+      case ThreadChanged() || ThreadRejected():
+        // 채널 대화 목록에는 스레드 이름을 보이지 않는다.
+        return false;
       case ChannelAccessLost(:final channelId, :final teamId, :final reason):
         final mine =
             channelId == this.channelId ||

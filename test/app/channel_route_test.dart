@@ -85,7 +85,11 @@ void main() {
     final router = await pumpAt(tester, '/chat/channel/10/settings');
     expect(router.state.pathParameters['channelId'], '10');
 
-    await tester.tap(find.textContaining(RegExp(r'^멤버 \d+명$')));
+    // 설정 항목이 늘어 기본 테스트 화면(800x600)에서는 멤버 행이 아래로 밀려 있다.
+    final members = find.textContaining(RegExp(r'^멤버 \d+명$'));
+    await tester.ensureVisible(members);
+    await tester.pumpAndSettle();
+    await tester.tap(members);
     await tester.pumpAndSettle();
 
     expect(router.state.uri.path, '/chat/channel/10/members');

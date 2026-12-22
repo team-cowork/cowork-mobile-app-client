@@ -22,6 +22,13 @@ enum UserStatus {
   static UserStatus of({String? presence, String? custom}) =>
       custom == null || custom.isEmpty ? from(presence) : from(custom);
 
+  /// 화면에 보일 상태 이름.
+  String get label => switch (this) {
+    online => '온라인',
+    doNotDisturb => '방해 금지',
+    offline => '오프라인',
+  };
+
   /// 상태 점 색상.
   Color get dotColor => switch (this) {
     online => AppColors.green500,

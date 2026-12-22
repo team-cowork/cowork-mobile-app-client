@@ -91,6 +91,16 @@ class _SettingsBody extends StatelessWidget {
                   // TODO: 연동 계정 관리 화면으로 이동하는 로직 추가
                 },
               ),
+              SettingsTile(
+                icon: Icons.block,
+                label: '차단한 사용자',
+                trailing: const Icon(
+                  Icons.chevron_right,
+                  size: 18,
+                  color: AppColors.neutral300,
+                ),
+                onTap: () => context.push('/profile/settings/blocked'),
+              ),
             ],
           ),
           SettingsSection(
