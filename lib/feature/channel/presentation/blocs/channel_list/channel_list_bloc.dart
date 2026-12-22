@@ -377,10 +377,12 @@ class ChannelListBloc extends Bloc<ChannelListEvent, ChannelListState> {
     }
   }
 
-  /// 팀 설정에서 돌아왔다. 이름이 바뀌었거나 팀이 지워졌을 수 있어 팀 목록만 다시 읽는다.
+  /// 팀 설정에서 돌아왔다. 이름이 바뀌었거나 팀이 지워졌을 수 있어 팀 목록을 다시
+  /// 읽는다. 소유권을 넘겼을 수도 있어 내 권한도 다시 읽는다.
   ///
-  /// 화면을 로딩으로 바꾸지 않고 팀 이름·단축 바만 바꾼다. 보던 팀이 목록에 없으면
-  /// 다른 팀으로 옮긴다. 읽기에 실패하면 보던 화면을 둔다.
+  /// 화면을 로딩으로 바꾸지 않고 팀 이름·단축 바·메뉴만 바꾼다. 보던 팀이 목록에 없으면
+  /// 다른 팀으로 옮긴다. 목록 읽기에 실패하면 보던 화면을 두고, 권한만 못 읽으면 이전
+  /// 권한을 둔다.
   Future<void> _onTeamsRefreshed(
     ChannelListTeamsRefreshed event,
     Emitter<ChannelListState> emit,
@@ -388,6 +390,8 @@ class ChannelListBloc extends Bloc<ChannelListEvent, ChannelListState> {
     final teamId = _teamId;
     if (state is! AsyncSuccess<ChannelListData> || teamId == null) return;
 
+    // 실패해도 던지지 않는다.
+    final accessRequest = _fetchAccess(teamId);
     final List<TeamSummaryResponse> teams;
     try {
       teams = await _teamRepository.fetchMyTeams();
@@ -395,10 +399,13 @@ class ChannelListBloc extends Bloc<ChannelListEvent, ChannelListState> {
       Logger.e('팀 목록 다시 읽기 실패', tag: 'Chat', error: e, stackTrace: s);
       return;
     }
+    final access = await accessRequest;
     // 기다리는 사이 다른 팀으로 옮겼으면 그쪽이 읽은 목록이 더 새롭다.
     if (isClosed || teamId != _teamId) return;
 
     _teams = teams;
+    _isOwner = access.isOwner ?? _isOwner;
+    _permissions = access.permissions ?? _permissions;
     if (teams.any((team) => team.id == teamId)) {
       _editChannels(emit, (channels) => channels);
     } else {

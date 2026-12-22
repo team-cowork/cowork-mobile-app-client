@@ -417,7 +417,7 @@ void main() {
   });
 
   group('팀 설정에서 돌아오면', () {
-    test('팀 목록만 다시 읽어 바뀐 이름을 보이고 채널은 다시 읽지 않는다', () async {
+    test('팀 목록과 내 권한만 다시 읽어 바뀐 이름을 보이고 채널은 다시 읽지 않는다', () async {
       final server = FakeChatServer();
       final bloc = await _loaded(server);
       addTearDown(bloc.close);
@@ -434,9 +434,47 @@ void main() {
             s.data.workspaceName == '새 이름',
       );
 
-      expect(server.requests, ['GET /team/teams']);
+      expect(
+        server.requests,
+        unorderedEquals(['GET /team/teams', 'GET /team/teams/1']),
+      );
       expect(channelIds(bloc), [10, 11]);
       expect(states.whereType<AsyncLoading<ChannelListData>>(), isEmpty);
+    });
+
+    test('소유권을 넘겼으면 소유자 메뉴를 거두고 역할 권한을 따른다', () async {
+      final server = FakeChatServer()..permissions.clear();
+      final bloc = await _loaded(server);
+      addTearDown(bloc.close);
+      expect(_data(bloc).isTeamOwner, isTrue);
+      server.teams.first['ownerId'] = 3;
+
+      bloc.add(const ChannelListEvent.teamsRefreshed());
+      await bloc.stream.firstWhere(
+        (s) => s is AsyncSuccess<ChannelListData> && !s.data.isTeamOwner,
+      );
+
+      expect(server.requests, contains('GET /team/teams/1/members/1/roles'));
+      expect(_data(bloc).canInviteMembers, isFalse);
+    });
+
+    test('권한만 못 읽으면 이전 권한을 둔다', () async {
+      final server = FakeChatServer();
+      final bloc = await _loaded(server);
+      addTearDown(bloc.close);
+      server
+        ..teams.first['name'] = '새 이름'
+        ..failTeam = const ServerFailure(503);
+
+      bloc.add(const ChannelListEvent.teamsRefreshed());
+      await bloc.stream.firstWhere(
+        (s) =>
+            s is AsyncSuccess<ChannelListData> &&
+            s.data.workspaceName == '새 이름',
+      );
+
+      expect(_data(bloc).isTeamOwner, isTrue);
+      expect(_data(bloc).canInviteMembers, isTrue);
     });
 
     test('보던 팀이 없어졌으면 남은 팀으로 옮긴다', () async {
