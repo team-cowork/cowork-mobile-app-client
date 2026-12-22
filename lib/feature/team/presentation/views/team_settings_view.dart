@@ -267,7 +267,7 @@ class TeamSettingsView extends StatelessWidget {
       failureTitle: '소유권을 넘기지 못했어요.',
       action: () => repository.transferOwnership(teamId, member.id),
     );
-    if (!transferred) return;
+    if (!transferred || bloc.isClosed) return;
     bloc.add(const TeamSettingsEvent.requested());
     if (context.mounted) {
       _showSnackBar(context, '"${member.name}"님에게 소유권을 넘겼어요.');

@@ -84,11 +84,15 @@ class TransferOwnerSheet extends StatelessWidget {
             for (final member in data) _MemberRow(member: member),
           ],
           AsyncFailure(:final message) => [
-            CoworkErrorState(
+            CreateSheetError(
               title: '멤버를 불러오지 못했어요',
-              description: message ?? '잠시 후 다시 시도해 주세요.',
-              retryLabel: '다시 시도',
-              onRetry: () => context.read<_LoadMembers>().add(
+              message: message ?? '잠시 후 다시 시도해 주세요.',
+            ),
+            CoworkButton(
+              label: '다시 시도',
+              variant: CoworkButtonVariant.weak,
+              color: CoworkButtonColor.neutral,
+              onPressed: () => context.read<_LoadMembers>().add(
                 const CommandRun<void>(null),
               ),
             ),
@@ -111,21 +115,27 @@ class _MemberRow extends StatelessWidget {
   Widget build(BuildContext context) {
     return InkWell(
       onTap: () => Navigator.of(context).pop(member),
-      child: Row(
-        spacing: AppSpacing.s12,
-        children: [
-          CoworkAvatar(
-            initials: member.avatarInitial,
-            backgroundColor: AppColors.neutral700,
-            foregroundColor: AppColors.white,
-          ),
-          Expanded(
-            child: Text(
-              member.name,
-              style: AppFont.subtextL.copyWith(color: context.colors.onSurface),
+      // 행 전체를 누를 수 있게 위아래 여백까지 터치 영역에 넣는다.
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: AppSpacing.s8),
+        child: Row(
+          spacing: AppSpacing.s12,
+          children: [
+            CoworkAvatar(
+              initials: member.avatarInitial,
+              backgroundColor: AppColors.neutral700,
+              foregroundColor: AppColors.white,
             ),
-          ),
-        ],
+            Expanded(
+              child: Text(
+                member.name,
+                style: AppFont.subtextL.copyWith(
+                  color: context.colors.onSurface,
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

@@ -720,6 +720,17 @@ void main() {
         expect(server.calls, isNot(contains('GET /user/users/batch')));
       });
 
+      testWidgets('멤버를 못 읽으면 이름을 묻지 않고 다시 시도를 보인다', (tester) async {
+        final server = ownedServer()..failing.add('GET /team/teams/1/members');
+        await pumpSettings(tester, server);
+
+        await openSheet(tester);
+
+        expect(find.text('멤버를 불러오지 못했어요'), findsOneWidget);
+        expect(find.text('다시 시도'), findsOneWidget);
+        expect(server.calls, isNot(contains('GET /user/users/batch')));
+      });
+
       testWidgets('이름을 못 읽으면 목록 대신 다시 시도를 보인다', (tester) async {
         final server = ownedServer()..failing.add('GET /user/users/batch');
         await pumpSettings(tester, server);
