@@ -11,6 +11,7 @@ import '../feature/chat/presentation/views/dm_list_view.dart';
 import '../feature/chat/presentation/views/pinned_messages_view.dart';
 import '../feature/chat/presentation/views/thread_view.dart';
 import '../feature/issues/domain/issue_detail_args.dart';
+import '../feature/issues/domain/issue_target.dart';
 import '../feature/issues/presentation/views/issue_detail_view.dart';
 import '../feature/notes/domain/note.dart';
 import '../feature/notes/domain/note_draft.dart';
@@ -21,6 +22,9 @@ import '../feature/notes/presentation/views/note_template_edit_view.dart';
 import '../feature/notes/presentation/views/note_templates_view.dart';
 import '../feature/notifications/presentation/views/notifications_view.dart';
 import '../feature/profile/presentation/views/edit_profile_view.dart';
+import '../feature/pulls/domain/pull_detail_args.dart';
+import '../feature/pulls/presentation/views/pull_detail_view.dart';
+import '../feature/pulls/presentation/views/pulls_view.dart';
 import '../feature/search/presentation/views/search_view.dart';
 import '../feature/setting/presentation/views/settings_view.dart';
 import '../feature/team/data/pending_invite.dart';
@@ -181,6 +185,18 @@ final GoRouter appRouter = GoRouter(
       path: '/issues/detail',
       builder: (context, state) =>
           IssueDetailView(args: state.extra! as IssueDetailArgs),
+    ),
+    // 이슈 화면의 PR 버튼. extra 는 이슈 화면이 고른 저장소다.
+    GoRoute(
+      path: '/pulls',
+      builder: (context, state) =>
+          PullsView(target: state.extra! as IssueTarget),
+    ),
+    // 머지하거나 닫으면 그 동작(PullAction)으로 닫힌다.
+    GoRoute(
+      path: '/pulls/detail',
+      builder: (context, state) =>
+          PullDetailView(args: state.extra! as PullDetailArgs),
     ),
     GoRoute(path: '/dm', builder: (context, state) => const DmListView()),
     inviteRoute,
