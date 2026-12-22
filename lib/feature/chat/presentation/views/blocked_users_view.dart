@@ -30,54 +30,78 @@ class BlockedUsersView extends StatelessWidget {
         title: '차단한 사용자',
         onBack: () => Navigator.of(context).maybePop(),
       ),
-      builder: (context, data) =>
-          BlocListener<BlockedUsersBloc, BlockedUsersState>(
-            listenWhen: (previous, current) =>
-                current is AsyncSuccess<BlockedUsersData> &&
-                current.data.errorMessage != null,
-            listener: (context, state) {
-              final message =
-                  (state as AsyncSuccess<BlockedUsersData>).data.errorMessage!;
-              ScaffoldMessenger.of(context)
-                ..hideCurrentSnackBar()
-                ..showSnackBar(SnackBar(content: Text(message)));
-            },
-            child: data.users.isEmpty
-                ? const Center(
-                    child: Padding(
-                      padding: EdgeInsets.all(AppSpacing.s16),
-                      child: CoworkEmptyState(
-                        icon: Icons.block,
-                        title: '차단한 사용자가 없어요',
-                        description: 'DM 대화 화면의 메뉴에서 차단할 수 있어요.',
-                      ),
+      builder: (context, data) {
+        final ambiguous = _ambiguousIdsOf(data.users);
+        return BlocListener<BlockedUsersBloc, BlockedUsersState>(
+          listenWhen: (previous, current) =>
+              current is AsyncSuccess<BlockedUsersData> &&
+              current.data.errorMessage != null,
+          listener: (context, state) {
+            final message =
+                (state as AsyncSuccess<BlockedUsersData>).data.errorMessage!;
+            ScaffoldMessenger.of(context)
+              ..hideCurrentSnackBar()
+              ..showSnackBar(SnackBar(content: Text(message)));
+          },
+          child: data.users.isEmpty
+              ? const Center(
+                  child: Padding(
+                    padding: EdgeInsets.all(AppSpacing.s16),
+                    child: CoworkEmptyState(
+                      icon: Icons.block,
+                      title: '차단한 사용자가 없어요',
+                      description: 'DM 대화 화면의 메뉴에서 차단할 수 있어요.',
                     ),
-                  )
-                : ListView(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: AppSpacing.s16,
-                    ),
-                    children: [
-                      for (final user in data.users)
-                        _BlockedUserTile(
-                          user: user,
-                          unblocking: data.unblocking.contains(user.id),
-                          onUnblock: () => _confirmUnblock(context, user),
-                        ),
-                    ],
                   ),
-          ),
+                )
+              : ListView(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpacing.s16,
+                  ),
+                  children: [
+                    for (final user in data.users)
+                      _BlockedUserTile(
+                        user: user,
+                        showId: ambiguous.contains(user.id),
+                        unblocking: data.unblocking.contains(user.id),
+                        onUnblock: () => _confirmUnblock(
+                          context,
+                          user,
+                          showId: ambiguous.contains(user.id),
+                        ),
+                      ),
+                  ],
+                ),
+        );
+      },
     );
+  }
+
+  /// 이름만으로는 누구인지 알 수 없는 사용자 id. 이름을 못 읽었거나 같은 이름이 또
+  /// 있으면 목록과 확인창에 id 를 함께 보여, 누구의 차단을 푸는지 가릴 수 있게 한다.
+  /// 이름 조회(`/users/batch`)는 id·이름·닉네임만 주고, 닉네임은 비거나 겹칠 수 있어
+  /// 늘 하나뿐인 id 를 쓴다.
+  static Set<int> _ambiguousIdsOf(List<ProfileEntity> users) {
+    final counts = <String, int>{};
+    for (final user in users) {
+      counts.update(user.name, (count) => count + 1, ifAbsent: () => 1);
+    }
+    return {
+      for (final user in users)
+        if (isUnknownChatAuthor(user) || counts[user.name]! > 1) user.id,
+    };
   }
 
   static Future<void> _confirmUnblock(
     BuildContext context,
-    ProfileEntity user,
-  ) async {
+    ProfileEntity user, {
+    required bool showId,
+  }) async {
     final bloc = context.read<BlockedUsersBloc>();
+    final name = showId ? '${user.name}(${_idLabelOf(user)})' : user.name;
     final confirmed = await CoworkDialog.show(
       context,
-      title: '${user.name}님의 차단을 풀까요?',
+      title: '$name님의 차단을 풀까요?',
       message: '다시 이 사람이 보내는 DM을 받아요.',
       confirmLabel: '차단 해제',
       cancelLabel: '취소',
@@ -88,14 +112,20 @@ class BlockedUsersView extends StatelessWidget {
   }
 }
 
+String _idLabelOf(ProfileEntity user) => 'ID ${user.id}';
+
 class _BlockedUserTile extends StatelessWidget {
   const _BlockedUserTile({
     required this.user,
+    required this.showId,
     required this.unblocking,
     required this.onUnblock,
   });
 
   final ProfileEntity user;
+
+  /// 이름 아래에 id 를 보일지. 이름만으로 구분할 수 없을 때 켠다.
+  final bool showId;
   final bool unblocking;
   final VoidCallback onUnblock;
 
@@ -115,11 +145,25 @@ class _BlockedUserTile extends StatelessWidget {
           ),
           const SizedBox(width: AppSpacing.s12),
           Expanded(
-            child: Text(
-              user.name,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: AppFont.subtextL.copyWith(color: AppColors.darkOnSurface),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  user.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppFont.subtextL.copyWith(
+                    color: AppColors.darkOnSurface,
+                  ),
+                ),
+                if (showId)
+                  Text(
+                    _idLabelOf(user),
+                    style: AppFont.subtextS.copyWith(
+                      color: AppColors.neutral300,
+                    ),
+                  ),
+              ],
             ),
           ),
           CoworkButton(

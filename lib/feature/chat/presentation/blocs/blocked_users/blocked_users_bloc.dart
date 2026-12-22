@@ -44,8 +44,12 @@ class BlockedUsersBloc extends Bloc<BlockedUsersEvent, BlockedUsersState> {
       return;
     }
     final names = await _fetchNames(ids);
+    // 이름이 같거나 못 읽은 사람끼리는 id 순으로 두어, 다시 열어도 같은 자리에 있게 한다.
     final users = [for (final id in ids) chatAuthorOf(id, names[id] ?? '')]
-      ..sort((a, b) => a.name.compareTo(b.name));
+      ..sort((a, b) {
+        final byName = a.name.compareTo(b.name);
+        return byName != 0 ? byName : a.id.compareTo(b.id);
+      });
     emit(BlockedUsersState.success(BlockedUsersData(users: users)));
   }
 

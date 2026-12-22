@@ -54,6 +54,16 @@ void main() {
     expect(_data(bloc).users.single.id, 2);
   });
 
+  test('이름이 같으면 id 순으로 둔다', () async {
+    final gateway = FakeDmGateway()
+      ..blockedIds.addAll([4, 2, 3])
+      ..failing = 'GET /user/users/batch';
+    final bloc = await _loaded(gateway);
+    addTearDown(bloc.close);
+
+    expect([for (final user in _data(bloc).users) user.id], [2, 3, 4]);
+  });
+
   test('차단 목록을 못 읽으면 실패 상태가 된다', () async {
     final gateway = FakeDmGateway()..failing = 'GET /chat/chat/block';
     final bloc = await _loaded(gateway);

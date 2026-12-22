@@ -10,7 +10,7 @@ final class BlockedUsersData extends Equatable {
     this.errorMessage,
   });
 
-  /// 차단한 사용자. 이름순이다.
+  /// 차단한 사용자. 이름순이고, 이름이 같으면 id 순이다.
   final List<ProfileEntity> users;
 
   /// 차단 해제 요청이 오가는 사용자 id.
