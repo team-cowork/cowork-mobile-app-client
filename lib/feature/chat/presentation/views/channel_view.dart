@@ -20,10 +20,12 @@ import '../../../channel/data/repositories/channel_repository.dart';
 import '../../../channel/domain/enums/channel_type.dart';
 import '../../../profile/data/repositories/profile_repository.dart';
 import '../../data/repositories/chat_file_repository.dart';
+import '../../data/repositories/dm_repository.dart';
 import '../../data/repositories/message_repository.dart';
 import '../../domain/chat_message.dart';
 import '../blocs/channel_message/channel_message_bloc.dart';
 import '../blocs/channel_typing/channel_typing_bloc.dart';
+import '../blocs/dm_block/dm_block_bloc.dart';
 import '../utils/attachment_opener.dart';
 import '../widgets/attachment_image_preview.dart';
 import '../widgets/chat_message_row.dart';
@@ -62,6 +64,21 @@ class ChannelView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final scaffold = _buildScaffold(context);
+    if (!_isDirect) return scaffold;
+    // DM 이면 상대 차단 상태를 함께 읽는다. 머리 메뉴와 입력창 위 안내가 쓴다.
+    return BlocProvider(
+      create: (context) => DmBlockBloc(
+        channelId: channelId,
+        dmRepository: context.read<DmRepository>(),
+        channelRepository: context.read<ChannelRepository>(),
+        profileRepository: context.read<ProfileRepository>(),
+      )..add(const DmBlockEvent.requested()),
+      child: scaffold,
+    );
+  }
+
+  Widget _buildScaffold(BuildContext context) {
     return BlocScaffold<ChannelMessageBloc, ChannelConversation>(
       create: (context) => ChannelMessageBloc(
         channelId: channelId,
@@ -99,6 +116,7 @@ class ChannelView extends StatelessWidget {
               (state as AsyncSuccess<ChannelConversation>).data.closedReason!,
             ),
           ),
+          if (_isDirect) ..._dmBlockListeners(),
         ],
         child: SafeArea(
           child: Column(
@@ -110,8 +128,9 @@ class ChannelView extends StatelessWidget {
                 onBack: () => context.pop(),
                 onMembersTap: () =>
                     context.push('/chat/channel/$channelId/members'),
-                onMoreTap: () =>
-                    context.push('/chat/channel/$channelId/settings'),
+                onMoreTap: _isDirect
+                    ? () => _openDmMenu(context)
+                    : () => context.push('/chat/channel/$channelId/settings'),
                 // 메시지를 보여 주는 종류에만 고정 메시지가 있다.
                 onPinsTap: switch (data.type) {
                   ChannelType.chat ||
@@ -124,6 +143,7 @@ class ChannelView extends StatelessWidget {
                   Expanded(
                     child: _MessageList(data: data, openUrl: openUrl),
                   ),
+                  if (_isDirect) const _DmBlockedNotice(),
                   // 입력창 아래에 두어 대화 Bloc 보다 먼저 닫힌다. 채널 방에서 나가기 전에
                   // 입력을 멈췄다고 알리게 한다.
                   BlocProvider(
@@ -184,6 +204,73 @@ class ChannelView extends StatelessWidget {
     );
   }
 
+  /// 차단·해제 결과를 알린다. 처음 읽을 때는 알리지 않는다.
+  static List<BlocListener<DmBlockBloc, DmBlockState>> _dmBlockListeners() => [
+    BlocListener<DmBlockBloc, DmBlockState>(
+      listenWhen: (previous, current) =>
+          current is AsyncSuccess<DmBlockData> &&
+          current.data.errorMessage != null,
+      listener: (context, state) => _notify(
+        context,
+        (state as AsyncSuccess<DmBlockData>).data.errorMessage!,
+      ),
+    ),
+    BlocListener<DmBlockBloc, DmBlockState>(
+      listenWhen: (previous, current) =>
+          previous is AsyncSuccess<DmBlockData> &&
+          current is AsyncSuccess<DmBlockData> &&
+          previous.data.isBlocked != current.data.isBlocked,
+      listener: (context, state) => _notify(
+        context,
+        (state as AsyncSuccess<DmBlockData>).data.isBlocked
+            ? '차단했어요. 상대가 보내는 DM을 받지 않아요.'
+            : '차단을 풀었어요.',
+      ),
+    ),
+  ];
+
+  /// DM 머리의 더보기. 상대를 차단하거나 푼다. 차단은 한 번 더 묻는다.
+  Future<void> _openDmMenu(BuildContext context) async {
+    final bloc = context.read<DmBlockBloc>();
+    final DmBlockData data;
+    switch (bloc.state) {
+      case AsyncSuccess(data: final loaded) when loaded.peerId != null:
+        data = loaded;
+      case AsyncSuccess():
+        _notify(context, '대화 상대를 찾을 수 없어 차단할 수 없어요.');
+        return;
+      case AsyncFailure():
+        _notify(context, '차단 상태를 불러오지 못했어요. 잠시 후 다시 시도해 주세요.');
+        bloc.add(const DmBlockEvent.requested());
+        return;
+      case AsyncInitial() || AsyncLoading():
+        return;
+    }
+    if (data.saving) return;
+
+    final block = await _ActionSheet.show<bool>(context, [
+      _ActionItem(
+        icon: Icons.block,
+        label: data.isBlocked ? '차단 해제' : '차단하기',
+        value: !data.isBlocked,
+        destructive: !data.isBlocked,
+      ),
+    ]);
+    if (block == null || !context.mounted) return;
+    if (block) {
+      final confirmed = await CoworkDialog.show(
+        context,
+        title: '${dmName ?? '상대'}님을 차단할까요?',
+        message: '상대가 보내는 DM을 받지 않아요. 설정의 차단한 사용자에서 언제든 풀 수 있어요.',
+        confirmLabel: '차단',
+        cancelLabel: '취소',
+        confirmColor: CoworkButtonColor.danger,
+      );
+      if (confirmed != true) return;
+    }
+    if (!bloc.isClosed) bloc.add(DmBlockEvent.changed(blocked: block));
+  }
+
   /// 실패·안내 사유를 스낵바로 한 번 알린다.
   static void _notify(BuildContext context, String message) {
     ScaffoldMessenger.of(context)
@@ -206,6 +293,51 @@ class ChannelView extends StatelessWidget {
       context.go('/');
     }
   }
+}
+
+/// 내가 차단한 상대와의 DM 이면 입력창 위에 알린다. 서버는 차단한 사람이 보내는
+/// DM 만 거절하고, 이미 받은 메시지와 내가 보내는 것은 그대로 둔다.
+class _DmBlockedNotice extends StatelessWidget {
+  const _DmBlockedNotice();
+
+  @override
+  Widget build(BuildContext context) {
+    return BlocBuilder<DmBlockBloc, DmBlockState>(
+      buildWhen: (previous, current) =>
+          _isBlocked(previous) != _isBlocked(current),
+      builder: (context, state) => !_isBlocked(state)
+          ? const SizedBox.shrink()
+          : Padding(
+              padding: const EdgeInsets.fromLTRB(
+                AppSpacing.s16,
+                AppSpacing.s8,
+                AppSpacing.s16,
+                0,
+              ),
+              child: Row(
+                spacing: AppSpacing.s6,
+                children: [
+                  const Icon(
+                    Icons.block,
+                    size: AppSize.iconSmall,
+                    color: AppColors.neutral300,
+                  ),
+                  Expanded(
+                    child: Text(
+                      '차단한 사용자예요. 상대가 보내는 DM을 받지 않아요.',
+                      style: AppFont.subtextS.copyWith(
+                        color: AppColors.neutral300,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+    );
+  }
+
+  static bool _isBlocked(DmBlockState state) =>
+      state is AsyncSuccess<DmBlockData> && state.data.isBlocked;
 }
 
 /// 앱에서 아직 열 수 없는 종류(파일·계정 공유·회의록·음성)의 채널 본문.
@@ -1132,7 +1264,6 @@ class _ChannelHeader extends StatelessWidget {
     this.isDirect = false,
     this.onBack,
     this.onMembersTap,
-    // ignore: unused_element_parameter -- 더보기 동작 미연결. 배선되면 이 줄을 지운다.
     this.onMoreTap,
     this.onPinsTap,
   });
@@ -1140,7 +1271,8 @@ class _ChannelHeader extends StatelessWidget {
   final String name;
   final String description;
 
-  /// DM 대화의 머리. 채널 아이콘·설명·멤버·설정 버튼을 그리지 않는다.
+  /// DM 대화의 머리. 채널 아이콘·설명·멤버 버튼을 그리지 않고, 더보기는 대화 설정
+  /// (상대 차단)을 연다.
   final bool isDirect;
   final VoidCallback? onBack;
   final VoidCallback? onMembersTap;
@@ -1216,13 +1348,21 @@ class _ChannelHeader extends StatelessWidget {
                 ),
               ),
             ),
-            if (!isDirect) const SizedBox(width: AppSpacing.s16),
+            const SizedBox(width: AppSpacing.s16),
           ],
           if (!isDirect) ...[
             GestureDetector(onTap: onMembersTap, child: AppIcon.users()),
             const SizedBox(width: AppSpacing.s16),
-            GestureDetector(onTap: onMoreTap, child: AppIcon.more()),
           ],
+          Semantics(
+            button: true,
+            label: isDirect ? '대화 설정' : '채널 설정',
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: onMoreTap,
+              child: AppIcon.more(),
+            ),
+          ),
         ],
       ),
     );
