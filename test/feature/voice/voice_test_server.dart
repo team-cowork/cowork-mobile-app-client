@@ -190,8 +190,12 @@ class FakeVoiceRoom implements VoiceRoom {
   /// 내가 나가지 않았는데 연결이 끊긴다.
   Future<void> drop() => _changes.close();
 
+  /// setMicrophoneEnabled 를 부른 횟수.
+  int micCalls = 0;
+
   @override
   Future<void> setMicrophoneEnabled(bool enabled) async {
+    micCalls++;
     await holdMic?.future;
     if (micError case final error?) throw error;
     micEnabled = enabled;

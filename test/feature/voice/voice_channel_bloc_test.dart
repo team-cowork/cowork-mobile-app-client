@@ -277,6 +277,8 @@ void main() {
       room.holdMic!.complete();
       await pumpEventQueue();
 
+      // 입장할 때 켠 한 번과 이번 한 번뿐이다.
+      expect(room.micCalls, 2);
       expect(room.micEnabled, isFalse);
       expect(bloc.state.micEnabled, isFalse);
     });
@@ -352,6 +354,56 @@ void main() {
   });
 
   group('겹치는 동작', () {
+    test('연결 끊김 뒤 바로 나가기가 와도 한 번만 나가고 참여자도 한 번만 읽는다', () async {
+      final gateway = FakeVoiceGateway();
+      final room = FakeVoiceRoom();
+      final bloc = _bloc(gateway, room)
+        ..add(const VoiceChannelEvent.joinRequested());
+      await _joined(bloc);
+      final messages = <String>[];
+      final sub = bloc.stream.listen((s) {
+        if (s.errorMessage case final message?) messages.add(message);
+      });
+      addTearDown(sub.cancel);
+
+      await room.drop();
+      bloc.add(const VoiceChannelEvent.leaveRequested());
+      await pumpEventQueue();
+
+      expect(bloc.state.connection, VoiceConnection.idle);
+      expect(messages, ['음성 채널 연결이 끊겼어요']);
+      expect(
+        gateway.calls.where(
+          (c) => c == 'GET /voice/voice/channels/10/participants',
+        ),
+        hasLength(1),
+      );
+    });
+
+    test('나갔다가 다시 들어오면 또 나갈 수 있다', () async {
+      final gateway = FakeVoiceGateway();
+      final rooms = [FakeVoiceRoom(), FakeVoiceRoom()];
+      final bloc = VoiceChannelBloc(
+        channelId: 10,
+        voiceRepository: voiceRepositoryOf(gateway),
+        profileRepository: voiceProfileRepositoryOf(gateway),
+        createRoom: () => rooms.removeAt(0),
+      );
+      addTearDown(bloc.close);
+
+      for (var i = 0; i < 2; i++) {
+        bloc.add(const VoiceChannelEvent.joinRequested());
+        await _joined(bloc);
+        bloc.add(const VoiceChannelEvent.leaveRequested());
+        await _until(bloc, (s) => s.connection == VoiceConnection.idle);
+      }
+
+      expect(
+        gateway.calls.where((c) => c == 'POST /voice/voice/channels/10/leave'),
+        hasLength(2),
+      );
+    });
+
     test('나가기와 연결 끊김이 함께 와도 한 번만 나가고 끊김을 알리지 않는다', () async {
       final gateway = FakeVoiceGateway();
       final room = FakeVoiceRoom();

@@ -1,3 +1,4 @@
+import 'package:cowork_app/feature/voice/data/voice_room.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -76,5 +77,12 @@ void main() {
     final gateway = FakeVoiceGateway()..participants = [];
 
     expect(await voiceRepositoryOf(gateway).fetchParticipants(10), isEmpty);
+  });
+
+  test('방 모습의 기본값은 아무도 없고 말할 수 없다', () {
+    const snapshot = VoiceRoomSnapshot();
+
+    expect(snapshot.members, isEmpty);
+    expect(snapshot.canSpeak, isFalse);
   });
 }
