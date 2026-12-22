@@ -67,6 +67,9 @@ class VoiceChannelBloc extends Bloc<VoiceChannelEvent, VoiceChannelState> {
 
   bool _togglingMic = false;
 
+  /// 나가는 중인지. 나가기와 연결 끊김이 함께 와도 한 번만 나간다.
+  bool _leaving = false;
+
   /// 지금 보이는 참여자. 이름은 [_names] 에서 채운다.
   List<VoiceRoomMember> _members = const [];
 
@@ -195,8 +198,10 @@ class VoiceChannelBloc extends Bloc<VoiceChannelEvent, VoiceChannelState> {
     Emitter<VoiceChannelState> emit, {
     required String? message,
   }) async {
-    if (state.connection != VoiceConnection.connected) return;
+    if (state.connection != VoiceConnection.connected || _leaving) return;
+    _leaving = true;
     await _teardown();
+    _leaving = false;
     _members = const [];
     emit(
       state.copyWith(
@@ -229,13 +234,15 @@ class VoiceChannelBloc extends Bloc<VoiceChannelEvent, VoiceChannelState> {
     );
   }
 
-  /// 이름을 모르는 참여자가 있으면 읽어 와 다시 보인다. 못 읽으면 `알 수 없음` 으로 둔다.
+  /// 이름을 모르는 참여자가 있으면 읽어 와 다시 보인다. 못 읽으면 `알 수 없음` 으로 두고,
+  /// 다음에 방 모습이 바뀔 때 다시 묻는다.
   Future<void> _fillNames(Emitter<VoiceChannelState> emit) async {
     final missing = {
       for (final member in _members)
         if (!_names.containsKey(member.userId)) member.userId,
     };
     if (missing.isEmpty) return;
+    // 읽는 사이 같은 사람을 또 묻지 않게 빈 이름으로 먼저 채운다.
     for (final id in missing) {
       _names[id] = '';
     }
@@ -245,6 +252,7 @@ class VoiceChannelBloc extends Bloc<VoiceChannelEvent, VoiceChannelState> {
       }
     } catch (e, s) {
       Logger.e('음성 참여자 이름 조회 실패', tag: _tag, error: e, stackTrace: s);
+      _names.removeWhere((id, _) => missing.contains(id));
       return;
     }
     emit(state.copyWith(participants: _participants()));

@@ -351,6 +351,66 @@ void main() {
     });
   });
 
+  group('겹치는 동작', () {
+    test('나가기와 연결 끊김이 함께 와도 한 번만 나가고 끊김을 알리지 않는다', () async {
+      final gateway = FakeVoiceGateway();
+      final room = FakeVoiceRoom();
+      final bloc = _bloc(gateway, room)
+        ..add(const VoiceChannelEvent.joinRequested());
+      await _joined(bloc);
+      final messages = <String>[];
+      final sub = bloc.stream.listen((s) {
+        if (s.errorMessage case final message?) messages.add(message);
+      });
+      addTearDown(sub.cancel);
+
+      bloc.add(const VoiceChannelEvent.leaveRequested());
+      await room.drop();
+      await pumpEventQueue();
+
+      expect(bloc.state.connection, VoiceConnection.idle);
+      expect(messages, isEmpty);
+      expect(
+        gateway.calls.where((c) => c == 'POST /voice/voice/channels/10/leave'),
+        hasLength(1),
+      );
+    });
+
+    test('마이크를 바꾸는 중에 나가면 나간 방을 다시 보이지 않는다', () async {
+      final room = FakeVoiceRoom();
+      final bloc = _bloc(FakeVoiceGateway(), room)
+        ..add(const VoiceChannelEvent.joinRequested());
+      await _joined(bloc);
+      room.holdMic = Completer();
+
+      bloc
+        ..add(const VoiceChannelEvent.micToggled())
+        ..add(const VoiceChannelEvent.leaveRequested());
+      await _until(bloc, (s) => s.connection == VoiceConnection.idle);
+      room.holdMic!.complete();
+      await pumpEventQueue();
+
+      expect(bloc.state.connection, VoiceConnection.idle);
+      expect(bloc.state.participants.any((p) => p.isMe), isFalse);
+    });
+
+    test('이름을 못 읽었으면 방 모습이 바뀔 때 다시 묻는다', () async {
+      final gateway = FakeVoiceGateway()..failNames = (500, '오류');
+      final room = FakeVoiceRoom();
+      final bloc = _bloc(gateway, room)
+        ..add(const VoiceChannelEvent.joinRequested());
+      await _until(bloc, (s) => s.connection == VoiceConnection.connected);
+      await pumpEventQueue();
+      expect(_names(bloc.state), ['알 수 없음', '알 수 없음']);
+
+      gateway.failNames = null;
+      room.notify();
+      final state = await _until(bloc, (s) => _names(s).contains('도윤'));
+
+      expect(_names(state), ['나', '도윤']);
+    });
+  });
+
   group('화면을 닫으면', () {
     test('참여 중이면 방을 나오고 퇴장을 알린다', () async {
       final gateway = FakeVoiceGateway();

@@ -12,7 +12,6 @@ void main() {
     expect(gateway.calls, ['POST /voice/voice/channels/10/join']);
     expect(session.token, 'lk-token');
     expect(session.livekitUrl, 'wss://livekit.test');
-    expect(session.sessionId, 's1');
     expect(session.bitrate, 32000);
   });
 

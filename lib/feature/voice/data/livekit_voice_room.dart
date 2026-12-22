@@ -37,6 +37,13 @@ class LiveKitVoiceRoom implements VoiceRoom {
         }
       });
     await room.connect(url, token);
+    // 들어가는 사이 [disconnect] 가 불렸으면 LiveKit 이 연결을 끝까지 맺을 수 있다.
+    // 아무도 쥐지 않은 방이 소리를 계속 받지 않게 여기서 닫는다.
+    if (_room != room) {
+      await room.disconnect();
+      await room.dispose();
+      throw StateError('음성 방에 들어가는 중에 나갔다.');
+    }
   }
 
   @override

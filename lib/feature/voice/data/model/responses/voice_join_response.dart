@@ -13,8 +13,7 @@ abstract class VoiceJoinResponse with _$VoiceJoinResponse {
   @JsonSerializable(fieldRename: FieldRename.snake)
   const factory VoiceJoinResponse({
     @Default('') String token,
-    @JsonKey(name: 'livekit_url') @Default('') String livekitUrl,
-    @Default('') String sessionId,
+    @Default('') String livekitUrl,
 
     /// 마이크 송출 bps. null 이면 LiveKit 기본값을 쓴다.
     int? bitrate,
