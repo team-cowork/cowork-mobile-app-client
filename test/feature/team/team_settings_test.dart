@@ -12,6 +12,7 @@ import 'package:cowork_app/feature/team/data/repositories/team_repository.dart';
 import 'package:cowork_app/feature/team/domain/enums/team_permission.dart';
 import 'package:cowork_app/feature/team/presentation/blocs/team_settings/team_settings_bloc.dart';
 import 'package:cowork_app/feature/team/presentation/views/team_settings_view.dart';
+import 'package:cowork_app/shared/widgets/settings_tile.dart';
 import 'package:cowork_design_system/design_system.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
@@ -611,6 +612,15 @@ void main() {
         await pumpSettings(tester, ownedServer());
 
         expect(find.text('위험 구역'), findsOneWidget);
+        // 되돌릴 수 없는 항목이라 팀 삭제처럼 빨갛게 보인다.
+        for (final label in ['소유권 이전', '팀 삭제']) {
+          expect(
+            tester
+                .widget<SettingsTile>(find.widgetWithText(SettingsTile, label))
+                .destructive,
+            isTrue,
+          );
+        }
         expect(
           tester.getTopLeft(find.text('소유권 이전')).dy,
           lessThan(tester.getTopLeft(find.text('팀 삭제')).dy),
