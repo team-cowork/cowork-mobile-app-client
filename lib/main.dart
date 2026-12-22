@@ -29,6 +29,7 @@ import 'package:cowork_app/feature/setting/data/preference_repository.dart';
 import 'package:cowork_app/feature/setting/data/push_repository.dart';
 import 'package:cowork_app/feature/team/data/pending_invite.dart';
 import 'package:cowork_app/feature/team/data/repositories/team_repository.dart';
+import 'package:cowork_app/feature/team/data/repositories/team_role_repository.dart';
 import 'package:cowork_design_system/design_system.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
@@ -72,6 +73,10 @@ class CoworkApp extends StatelessWidget {
         RepositoryProvider(create: (_) => GithubRepository()),
         RepositoryProvider(
           create: (context) => TeamRepository(context.read<AuthRepository>()),
+        ),
+        RepositoryProvider(
+          create: (context) =>
+              TeamRoleRepository(context.read<AuthRepository>()),
         ),
         RepositoryProvider(
           create: (context) =>

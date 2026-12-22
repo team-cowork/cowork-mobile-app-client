@@ -24,6 +24,8 @@ import '../feature/search/presentation/views/search_view.dart';
 import '../feature/setting/presentation/views/settings_view.dart';
 import '../feature/team/data/pending_invite.dart';
 import '../feature/team/presentation/views/team_invite_view.dart';
+import '../feature/team/presentation/views/team_role_detail_view.dart';
+import '../feature/team/presentation/views/team_roles_view.dart';
 import '../feature/team/presentation/views/team_settings_view.dart';
 import 'auth_gate.dart';
 
@@ -187,6 +189,24 @@ final GoRouter appRouter = GoRouter(
       redirect: (context, state) => _teamIdPathOf(state) == null ? '/' : null,
       builder: (context, state) =>
           TeamInviteView(teamId: _teamIdPathOf(state)!),
+    ),
+    // 팀 설정 `역할 관리`. id 가 숫자가 아니면 홈으로 보낸다.
+    GoRoute(
+      path: '/teams/:teamId/roles',
+      redirect: (context, state) => _teamIdPathOf(state) == null ? '/' : null,
+      builder: (context, state) => TeamRolesView(teamId: _teamIdPathOf(state)!),
+    ),
+    GoRoute(
+      path: '/teams/:teamId/roles/:roleId',
+      redirect: (context, state) =>
+          _teamIdPathOf(state) == null ||
+              int.tryParse(state.pathParameters['roleId'] ?? '') == null
+          ? '/'
+          : null,
+      builder: (context, state) => TeamRoleDetailView(
+        teamId: _teamIdPathOf(state)!,
+        roleId: int.parse(state.pathParameters['roleId']!),
+      ),
     ),
   ],
 );
