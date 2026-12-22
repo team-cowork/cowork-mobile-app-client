@@ -22,6 +22,10 @@ abstract interface class VoiceRoom {
   Future<void> setMicrophoneEnabled(bool enabled);
 
   /// 방에서 나가고 자원을 놓는다.
+  ///
+  /// [connect] 가 끝나기 전에 부르면 LiveKit 은 서버에 퇴장 신호를 보내지 않는다. 서버는
+  /// 그 연결을 뒤늦게 맺고 한동안 참여자로 남겨 둔다. 그래서 쓰는 쪽은 되도록
+  /// [connect] 가 끝나길 기다린 뒤 부른다.
   Future<void> disconnect();
 }
 

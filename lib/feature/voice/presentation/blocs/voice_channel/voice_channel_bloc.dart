@@ -27,9 +27,11 @@ class VoiceChannelBloc extends Bloc<VoiceChannelEvent, VoiceChannelState> {
     required VoiceRepository voiceRepository,
     required ProfileRepository profileRepository,
     required VoiceRoom Function() createRoom,
+    Duration connectWaitLimit = const Duration(seconds: 10),
   }) : _voiceRepository = voiceRepository,
        _profileRepository = profileRepository,
        _createRoom = createRoom,
+       _connectWaitLimit = connectWaitLimit,
        super(const VoiceChannelState()) {
     on<VoiceChannelStarted>((event, emit) => _loadParticipants(emit));
     on<VoiceChannelJoinRequested>(_onJoinRequested);
@@ -55,9 +57,17 @@ class VoiceChannelBloc extends Bloc<VoiceChannelEvent, VoiceChannelState> {
   final ProfileRepository _profileRepository;
   final VoiceRoom Function() _createRoom;
 
+  /// 들어가는 중에 나갈 때 연결이 끝나길 기다리는 최대 시간. 연결이 멈춰도 정리는 한다.
+  final Duration _connectWaitLimit;
+
   /// 들어가 있는 방. 입장 중에도 채워 두어, 그 사이 화면을 닫아도 방을 정리한다.
   VoiceRoom? _room;
   StreamSubscription<VoiceRoomSnapshot>? _roomChanges;
+
+  /// 방에 들어가는 중인 연결. LiveKit 은 연결이 끝나기 전에 나가면 서버에 퇴장 신호를
+  /// 보내지 않는다. 그러면 서버는 뒤늦게 연결을 맺고, 시간이 지나야 참여자에서 뺀다.
+  /// 그래서 나갈 때 이 연결이 끝나길 기다린 뒤 방을 나온다.
+  Future<void>? _connecting;
 
   /// 서버에 입장을 알렸는지. 참이면 나갈 때 퇴장도 알린다.
   bool _joined = false;
@@ -107,11 +117,16 @@ class VoiceChannelBloc extends Bloc<VoiceChannelEvent, VoiceChannelState> {
       if (_closing) return await _teardown();
 
       final room = _room = _createRoom();
-      await room.connect(
+      final connecting = _connecting = room.connect(
         session.livekitUrl,
         session.token,
         bitrate: session.bitrate,
       );
+      try {
+        await connecting;
+      } finally {
+        if (_connecting == connecting) _connecting = null;
+      }
       if (_closing) return await _teardown();
 
       // 웹과 같이 마이크를 켠 채로 들어간다. 못 켜도 듣기는 되니 입장은 이어 간다.
@@ -142,7 +157,10 @@ class VoiceChannelBloc extends Bloc<VoiceChannelEvent, VoiceChannelState> {
       );
       await _fillNames(emit);
     } catch (e, s) {
-      Logger.e('음성 채널 입장 실패', tag: _tag, error: e, stackTrace: s);
+      // 닫는 중에 늦게 끝난 연결이 던진 것은 실패가 아니다.
+      if (!_closing) {
+        Logger.e('음성 채널 입장 실패', tag: _tag, error: e, stackTrace: s);
+      }
       await _teardown();
       emit(
         state.copyWith(
@@ -271,13 +289,36 @@ class VoiceChannelBloc extends Bloc<VoiceChannelEvent, VoiceChannelState> {
 
   /// 방을 놓고, 서버에 입장을 알렸으면 퇴장도 알린다. 실패해도 던지지 않는다. 방은
   /// 이미 나왔고, 서버도 LiveKit 이 알려 주는 퇴장으로 정리하기 때문이다.
+  ///
+  /// 들어가는 중이면 연결이 끝나길 [_connectWaitLimit] 까지 기다린 뒤 나온다. 퇴장
+  /// 알림은 방을 나온 뒤에 보낸다. 서버는 퇴장 알림을 받으면 LiveKit 방에서 나를 뺀다.
+  ///
+  /// 시간이 지나 연결 중에 나오면 서버가 뒤늦게 나를 방에 넣을 수 있다. 그래서 그 연결이
+  /// 끝나면 퇴장을 한 번 더 알린다.
   Future<void> _teardown() async {
     final room = _room;
     final joined = _joined;
+    final connecting = _connecting;
     _room = null;
     _joined = false;
+    _connecting = null;
     await _roomChanges?.cancel();
     _roomChanges = null;
+    if (connecting != null) {
+      try {
+        await connecting.timeout(_connectWaitLimit);
+      } on TimeoutException {
+        if (joined) {
+          unawaited(
+            connecting
+                .then<void>((_) {}, onError: (_) {})
+                .then((_) => _notifyLeave()),
+          );
+        }
+      } catch (_) {
+        // 연결 실패는 입장 쪽에서 남긴다. 나가기는 그대로 이어 간다.
+      }
+    }
     if (room != null) {
       try {
         await room.disconnect();
@@ -285,12 +326,15 @@ class VoiceChannelBloc extends Bloc<VoiceChannelEvent, VoiceChannelState> {
         Logger.e('음성 방 나가기 실패', tag: _tag, error: e, stackTrace: s);
       }
     }
-    if (joined) {
-      try {
-        await _voiceRepository.leave(channelId);
-      } catch (e, s) {
-        Logger.e('음성 채널 퇴장 알림 실패', tag: _tag, error: e, stackTrace: s);
-      }
+    if (joined) await _notifyLeave();
+  }
+
+  /// 서버에 퇴장을 알린다. 실패해도 던지지 않는다.
+  Future<void> _notifyLeave() async {
+    try {
+      await _voiceRepository.leave(channelId);
+    } catch (e, s) {
+      Logger.e('음성 채널 퇴장 알림 실패', tag: _tag, error: e, stackTrace: s);
     }
   }
 

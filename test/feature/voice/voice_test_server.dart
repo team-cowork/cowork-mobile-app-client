@@ -145,6 +145,14 @@ class FakeVoiceRoom implements VoiceRoom {
   bool micEnabled = false;
   bool disconnected = false;
 
+  /// connect 가 끝나기 전에 disconnect 가 불렸는지. 실제 LiveKit 은 이때 서버에 퇴장
+  /// 신호를 보내지 않아, 서버에 참여자가 한동안 남는다.
+  bool disconnectedWhileConnecting = false;
+  bool _connecting = false;
+
+  /// 걸어 두면 disconnect 할 때 부른다. 퇴장 알림과의 순서를 볼 때 쓴다.
+  void Function()? onDisconnect;
+
   /// 지금 말하는 사용자 id.
   final speaking = <int>{};
 
@@ -156,7 +164,12 @@ class FakeVoiceRoom implements VoiceRoom {
   @override
   Future<void> connect(String url, String token, {int? bitrate}) async {
     connectedWith = (url, token, bitrate);
-    await holdConnect?.future;
+    _connecting = true;
+    try {
+      await holdConnect?.future;
+    } finally {
+      _connecting = false;
+    }
     if (connectError case final error?) throw error;
   }
 
@@ -203,6 +216,8 @@ class FakeVoiceRoom implements VoiceRoom {
 
   @override
   Future<void> disconnect() async {
+    if (_connecting) disconnectedWhileConnecting = true;
+    onDisconnect?.call();
     disconnected = true;
     if (!_changes.isClosed) await _changes.close();
   }

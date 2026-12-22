@@ -5,12 +5,17 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'voice_test_server.dart';
 
-VoiceChannelBloc _bloc(FakeVoiceGateway gateway, FakeVoiceRoom room) {
+VoiceChannelBloc _bloc(
+  FakeVoiceGateway gateway,
+  FakeVoiceRoom room, {
+  Duration connectWaitLimit = const Duration(seconds: 10),
+}) {
   final bloc = VoiceChannelBloc(
     channelId: 10,
     voiceRepository: voiceRepositoryOf(gateway),
     profileRepository: voiceProfileRepositoryOf(gateway),
     createRoom: () => room,
+    connectWaitLimit: connectWaitLimit,
   );
   addTearDown(bloc.close);
   return bloc;
@@ -496,23 +501,112 @@ void main() {
       expect(gateway.calls.last, 'POST /voice/voice/channels/10/leave');
     });
 
-    test('방에 들어가는 중이면 방을 나오고 퇴장을 알린다', () async {
+    test('방에 들어가는 중이면 연결이 끝나길 기다려 방을 나온 뒤 퇴장을 알린다', () async {
       final gateway = FakeVoiceGateway();
       final room = FakeVoiceRoom()..holdConnect = Completer();
+      room.onDisconnect = () => gateway.calls.add('방 나가기');
       final bloc = _bloc(gateway, room)
         ..add(const VoiceChannelEvent.joinRequested());
       await pumpEventQueue();
       expect(room.connectedWith, isNotNull);
 
+      final closing = bloc.close();
+      await pumpEventQueue();
+      // 연결이 끝나기 전에는 방을 나오지도, 퇴장을 알리지도 않는다.
+      expect(room.disconnected, isFalse);
+      expect(
+        gateway.calls,
+        isNot(contains('POST /voice/voice/channels/10/leave')),
+      );
+
+      room.holdConnect!.complete();
+      await closing;
+      await pumpEventQueue();
+
+      expect(room.disconnectedWhileConnecting, isFalse);
+      expect(room.micEnabled, isFalse);
+      expect(
+        gateway.calls.where(
+          (c) => c == '방 나가기' || c == 'POST /voice/voice/channels/10/leave',
+        ),
+        ['방 나가기', 'POST /voice/voice/channels/10/leave'],
+      );
+    });
+
+    test('방에 들어가다 실패해도 실패를 기다려 방을 나오고 퇴장을 알린다', () async {
+      final gateway = FakeVoiceGateway();
+      final room = FakeVoiceRoom()
+        ..holdConnect = Completer()
+        ..connectError = Exception('ws');
+      final bloc = _bloc(gateway, room)
+        ..add(const VoiceChannelEvent.joinRequested());
+      await pumpEventQueue();
+
+      final closing = bloc.close();
+      await pumpEventQueue();
+      expect(room.disconnected, isFalse);
+
+      room.holdConnect!.complete();
+      await closing;
+      await pumpEventQueue();
+
+      expect(room.disconnected, isTrue);
+      expect(room.disconnectedWhileConnecting, isFalse);
+      expect(
+        gateway.calls.where((c) => c == 'POST /voice/voice/channels/10/leave'),
+        hasLength(1),
+      );
+    });
+
+    test('방 연결이 멈춰 있으면 정한 시간만 기다리고 방을 나와 퇴장을 알린다', () async {
+      final gateway = FakeVoiceGateway();
+      final room = FakeVoiceRoom()..holdConnect = Completer();
+      final bloc = _bloc(
+        gateway,
+        room,
+        connectWaitLimit: const Duration(milliseconds: 50),
+      )..add(const VoiceChannelEvent.joinRequested());
+      await pumpEventQueue();
+
+      await bloc.close();
+
+      expect(room.disconnected, isTrue);
+      expect(room.disconnectedWhileConnecting, isTrue);
+      expect(gateway.calls.last, 'POST /voice/voice/channels/10/leave');
+
+      expect(
+        gateway.calls.where((c) => c == 'POST /voice/voice/channels/10/leave'),
+        hasLength(1),
+      );
+
+      // 서버가 뒤늦게 방에 넣었을 수 있어, 연결이 끝나면 퇴장을 한 번 더 알린다.
+      room.holdConnect!.complete();
+      await pumpEventQueue();
+      expect(
+        gateway.calls.where((c) => c == 'POST /voice/voice/channels/10/leave'),
+        hasLength(2),
+      );
+    });
+
+    test('방 연결이 멈췄다가 늦게 실패해도 퇴장을 한 번 더 알린다', () async {
+      final gateway = FakeVoiceGateway();
+      final room = FakeVoiceRoom()
+        ..holdConnect = Completer()
+        ..connectError = StateError('음성 방에 들어가는 중에 나갔다.');
+      final bloc = _bloc(
+        gateway,
+        room,
+        connectWaitLimit: const Duration(milliseconds: 50),
+      )..add(const VoiceChannelEvent.joinRequested());
+      await pumpEventQueue();
+
       await bloc.close();
       room.holdConnect!.complete();
       await pumpEventQueue();
 
-      expect(room.disconnected, isTrue);
-      expect(room.micEnabled, isFalse);
       expect(
         gateway.calls.where((c) => c == 'POST /voice/voice/channels/10/leave'),
-        hasLength(1),
+        hasLength(2),
       );
     });
 
