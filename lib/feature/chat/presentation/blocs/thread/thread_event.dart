@@ -81,16 +81,6 @@ final class _ThreadConfirmTimedOut extends ThreadEvent {
   List<Object?> get props => [clientMessageId];
 }
 
-/// 만든 스레드가 기다린 시간 안에 확정되지 않았다. Bloc 이 스스로 넣는다.
-final class _ThreadCreateTimedOut extends ThreadEvent {
-  const _ThreadCreateTimedOut(this.threadId);
-
-  final int threadId;
-
-  @override
-  List<Object?> get props => [threadId];
-}
-
 /// 소켓이 끊김 복구 없이 다시 붙었다. Bloc 이 스스로 넣는다.
 final class _ThreadResynced extends ThreadEvent {
   const _ThreadResynced();

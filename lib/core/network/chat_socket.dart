@@ -62,9 +62,6 @@ class ChatSocket {
     'message:reaction:removed',
     'message:pinned',
     'message:unpinned',
-    'thread:created',
-    'thread:updated',
-    'thread:rejected',
     'typing',
   ];
 
