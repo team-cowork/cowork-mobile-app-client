@@ -3,6 +3,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 
 import '../feature/channel/presentation/views/channel_settings_view.dart';
+import '../feature/channel/presentation/views/channel_webhooks_view.dart';
 import '../feature/channel/presentation/views/members_view.dart';
 import '../feature/chat/presentation/views/blocked_users_view.dart';
 import '../feature/chat/presentation/views/channel_view.dart';
@@ -62,6 +63,13 @@ final channelRoute = GoRoute(
       path: 'settings',
       builder: (context, state) =>
           ChannelSettingsView(channelId: _channelIdOf(state)!),
+      routes: [
+        GoRoute(
+          path: 'webhooks',
+          builder: (context, state) =>
+              ChannelWebhooksView(channelId: _channelIdOf(state)!),
+        ),
+      ],
     ),
     // 고른 메시지 id 를 돌려주며 닫힌다.
     GoRoute(
