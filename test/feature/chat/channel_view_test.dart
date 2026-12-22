@@ -17,6 +17,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 
 import '../channel/chat_test_server.dart';
+import '../notes/notes_test_server.dart';
 import 'channel_message_test_server.dart';
 
 void main() {
@@ -30,10 +31,16 @@ void main() {
     UrlOpener? openUrl,
     FakeFilesServer? files,
     UploadFilesPicker? pickFiles,
+    FakeNotesServer? notes,
   }) async {
+    final notesServer = notes ?? FakeNotesServer();
     await tester.pumpWidget(
       MultiRepositoryProvider(
         providers: [
+          RepositoryProvider.value(value: notesRepositoryOf(notesServer)),
+          RepositoryProvider.value(
+            value: noteTemplateRepositoryOf(notesServer),
+          ),
           RepositoryProvider.value(
             value: ChannelRepository.withDio(messageDio(gateway, 'channel')),
           ),
@@ -379,6 +386,28 @@ void main() {
 
       expect(messageText('남의 메시지'), findsOneWidget);
       expect(find.text('메시지를 입력하세요'), findsNothing);
+    });
+
+    testWidgets('회의록 채널은 이 채널의 회의록을 보이고 읽음은 알리지 않는다', (tester) async {
+      final gateway = FakeMessageGateway(messages: [otherMessage]);
+      gateway.channel['viewType'] = 'MEETING_NOTE';
+      final notes = FakeNotesServer();
+      await pumpChannel(tester, gateway, notes: notes);
+
+      expect(find.text('2026 1분기 킥오프 회의'), findsOneWidget);
+      expect(find.byTooltip('새 노트'), findsOneWidget);
+      expect(
+        notes.requests.map((request) => request.$2),
+        contains('/channel/channels/10/meeting-notes'),
+      );
+      expect(messageText('남의 메시지'), findsNothing);
+      expect(find.text('메시지를 입력하세요'), findsNothing);
+      expect(find.text('아직 앱에서 열 수 없는 채널이에요'), findsNothing);
+      // 웹도 회의록 채널에서는 읽음을 기록하지 않는다.
+      expect(
+        gateway.calls,
+        isNot(contains('POST /chat/chat/channels/10/read')),
+      );
     });
 
     testWidgets('앱에서 아직 열 수 없는 종류는 안내를 보인다', (tester) async {

@@ -18,6 +18,7 @@ import '../../../../shared/utils/file_picking.dart';
 import '../../../../shared/widgets/bloc_scaffold.dart';
 import '../../../channel/data/repositories/channel_repository.dart';
 import '../../../channel/domain/enums/channel_type.dart';
+import '../../../notes/presentation/views/notes_view.dart';
 import '../../../profile/data/repositories/profile_repository.dart';
 import '../../../profile/presentation/widgets/user_profile_sheet.dart';
 import '../../data/repositories/chat_file_repository.dart';
@@ -164,6 +165,11 @@ class ChannelView extends StatelessWidget {
                     ),
                   ),
                 ],
+                // 회의록 채널은 그 채널의 회의록 목록을 보여 준다. 메시지를 보여 주지
+                // 않아 읽음도 알리지 않는다(웹과 같다).
+                ChannelType.meetingNote => [
+                  Expanded(child: NotesView(channelId: channelId)),
+                ],
                 // 웹훅 채널은 외부 서비스가 메시지를 올리는 곳이라 읽기만 한다.
                 ChannelType.webhook => [
                   Expanded(
@@ -173,7 +179,6 @@ class ChannelView extends StatelessWidget {
                 // 종류를 모두 적어, 새 종류가 생기면 어디에 보일지 컴파일 단계에서 정하게 한다.
                 ChannelType.file ||
                 ChannelType.accountShare ||
-                ChannelType.meetingNote ||
                 ChannelType.voice => const [
                   Expanded(child: _UnsupportedChannel()),
                 ],
