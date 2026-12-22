@@ -1182,6 +1182,7 @@ class ChannelMessageBloc
       name: header.name,
       description: header.description,
       type: header.type,
+      isDirect: header.teamId == null,
       messages: [
         for (final message in _messages)
           chatMessageOf(

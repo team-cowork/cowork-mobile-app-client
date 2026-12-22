@@ -48,7 +48,8 @@ class ChannelView extends StatelessWidget {
   final String? dmName;
 
   /// DM 대화인지. [dmName] 이 있으면 DM 이고, 이름을 몰라도 DM 이면 true 로 넘긴다. 이때
-  /// 머리에는 `다이렉트 메시지` 를 보인다.
+  /// 머리에는 `다이렉트 메시지` 를 보인다. 넘기지 않아도 채널을 읽어 DM 이면 DM 으로
+  /// 그린다([ChannelConversation.isDirect]).
   final bool isDirect;
 
   bool get _isDirect => isDirect || dmName != null;
@@ -64,17 +65,18 @@ class ChannelView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scaffold = _buildScaffold(context);
-    if (!_isDirect) return scaffold;
-    // DM 이면 상대 차단 상태를 함께 읽는다. 머리 메뉴와 입력창 위 안내가 쓴다.
+    // DM 이면 상대 차단 상태를 함께 읽는다. 머리 메뉴와 입력창 위 안내가 쓴다. 알림처럼
+    // 채널 id 만 받으면 채널을 읽어야 DM 인지 알아, 화면이 처음 찾을 때 만든다. 팀 채널은
+    // 아무도 찾지 않아 만들지 않는다. DM 목록에서 왔으면 채널과 함께 바로 읽는다.
     return BlocProvider(
+      lazy: !_isDirect,
       create: (context) => DmBlockBloc(
         channelId: channelId,
         dmRepository: context.read<DmRepository>(),
         channelRepository: context.read<ChannelRepository>(),
         profileRepository: context.read<ProfileRepository>(),
       )..add(const DmBlockEvent.requested()),
-      child: scaffold,
+      child: _buildScaffold(context),
     );
   }
 
@@ -94,91 +96,105 @@ class ChannelView extends StatelessWidget {
       onRetry: (context) => context.read<ChannelMessageBloc>().add(
         const ChannelMessageEvent.requested(),
       ),
-      builder: (context, data) => MultiBlocListener(
-        listeners: [
-          BlocListener<ChannelMessageBloc, ChannelMessageState>(
-            listenWhen: (previous, current) =>
-                current is AsyncSuccess<ChannelConversation> &&
-                current.data.errorMessage != null,
-            listener: (context, state) => _notify(
-              context,
-              (state as AsyncSuccess<ChannelConversation>).data.errorMessage!,
-            ),
+      builder: (context, data) => _buildConversation(
+        context,
+        data,
+        isDirect: _isDirect || data.isDirect,
+      ),
+    );
+  }
+
+  Widget _buildConversation(
+    BuildContext context,
+    ChannelConversation data, {
+    required bool isDirect,
+  }) {
+    return MultiBlocListener(
+      listeners: [
+        BlocListener<ChannelMessageBloc, ChannelMessageState>(
+          listenWhen: (previous, current) =>
+              current is AsyncSuccess<ChannelConversation> &&
+              current.data.errorMessage != null,
+          listener: (context, state) => _notify(
+            context,
+            (state as AsyncSuccess<ChannelConversation>).data.errorMessage!,
           ),
-          BlocListener<ChannelMessageBloc, ChannelMessageState>(
-            listenWhen: (previous, current) =>
-                current is AsyncSuccess<ChannelConversation> &&
-                current.data.closedReason != null &&
-                (previous is! AsyncSuccess<ChannelConversation> ||
-                    previous.data.closedReason == null),
-            listener: (context, state) => _close(
-              context,
-              (state as AsyncSuccess<ChannelConversation>).data.closedReason!,
-            ),
+        ),
+        BlocListener<ChannelMessageBloc, ChannelMessageState>(
+          listenWhen: (previous, current) =>
+              current is AsyncSuccess<ChannelConversation> &&
+              current.data.closedReason != null &&
+              (previous is! AsyncSuccess<ChannelConversation> ||
+                  previous.data.closedReason == null),
+          listener: (context, state) => _close(
+            context,
+            (state as AsyncSuccess<ChannelConversation>).data.closedReason!,
           ),
-          if (_isDirect) ..._dmBlockListeners(),
-        ],
-        child: SafeArea(
-          child: Column(
-            children: [
-              _ChannelHeader(
-                name: dmName ?? (_isDirect ? '다이렉트 메시지' : data.name),
-                description: _isDirect ? '' : data.description,
-                isDirect: _isDirect,
-                onBack: () => context.pop(),
-                onMembersTap: () =>
-                    context.push('/chat/channel/$channelId/members'),
-                onMoreTap: _isDirect
-                    ? () => _openDmMenu(context)
-                    : () => context.push('/chat/channel/$channelId/settings'),
-                // 메시지를 보여 주는 종류에만 고정 메시지가 있다.
-                onPinsTap: switch (data.type) {
-                  ChannelType.chat ||
-                  ChannelType.webhook => () => _openPins(context),
-                  _ => null,
-                },
-              ),
-              ...switch (data.type) {
-                ChannelType.chat => [
-                  Expanded(
-                    child: _MessageList(data: data, openUrl: openUrl),
-                  ),
-                  if (_isDirect) const _DmBlockedNotice(),
-                  // 입력창 아래에 두어 대화 Bloc 보다 먼저 닫힌다. 채널 방에서 나가기 전에
-                  // 입력을 멈췄다고 알리게 한다.
-                  BlocProvider(
-                    create: (context) => ChannelTypingBloc(
-                      channelId: channelId,
-                      socket: context.read<ChatSocket>(),
-                      profileRepository: context.read<ProfileRepository>(),
-                    ),
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(
-                        AppSpacing.s12,
-                        AppSpacing.s8,
-                        AppSpacing.s12,
-                        AppSpacing.s24,
-                      ),
-                      child: _MessageComposer(pickFiles: pickFiles),
-                    ),
-                  ),
-                ],
-                // 웹훅 채널은 외부 서비스가 메시지를 올리는 곳이라 읽기만 한다.
-                ChannelType.webhook => [
-                  Expanded(
-                    child: _MessageList(data: data, openUrl: openUrl),
-                  ),
-                ],
-                // 종류를 모두 적어, 새 종류가 생기면 어디에 보일지 컴파일 단계에서 정하게 한다.
-                ChannelType.file ||
-                ChannelType.accountShare ||
-                ChannelType.meetingNote ||
-                ChannelType.voice => const [
-                  Expanded(child: _UnsupportedChannel()),
-                ],
+        ),
+        if (isDirect) ..._dmBlockListeners(),
+      ],
+      child: SafeArea(
+        child: Column(
+          children: [
+            _ChannelHeader(
+              name: dmName ?? (isDirect ? '다이렉트 메시지' : data.name),
+              description: isDirect ? '' : data.description,
+              isDirect: isDirect,
+              onBack: () => context.pop(),
+              onMembersTap: () =>
+                  context.push('/chat/channel/$channelId/members'),
+              onMoreTap: isDirect
+                  ? () => _openDmMenu(context)
+                  : () => context.push('/chat/channel/$channelId/settings'),
+              // 메시지를 보여 주는 종류에만 고정 메시지가 있다.
+              onPinsTap: switch (data.type) {
+                ChannelType.chat || ChannelType.webhook => () => _openPins(
+                  context,
+                  isDirect: isDirect,
+                ),
+                _ => null,
               },
-            ],
-          ),
+            ),
+            ...switch (data.type) {
+              ChannelType.chat => [
+                Expanded(
+                  child: _MessageList(data: data, openUrl: openUrl),
+                ),
+                if (isDirect) const _DmBlockedNotice(),
+                // 입력창 아래에 두어 대화 Bloc 보다 먼저 닫힌다. 채널 방에서 나가기 전에
+                // 입력을 멈췄다고 알리게 한다.
+                BlocProvider(
+                  create: (context) => ChannelTypingBloc(
+                    channelId: channelId,
+                    socket: context.read<ChatSocket>(),
+                    profileRepository: context.read<ProfileRepository>(),
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(
+                      AppSpacing.s12,
+                      AppSpacing.s8,
+                      AppSpacing.s12,
+                      AppSpacing.s24,
+                    ),
+                    child: _MessageComposer(pickFiles: pickFiles),
+                  ),
+                ),
+              ],
+              // 웹훅 채널은 외부 서비스가 메시지를 올리는 곳이라 읽기만 한다.
+              ChannelType.webhook => [
+                Expanded(
+                  child: _MessageList(data: data, openUrl: openUrl),
+                ),
+              ],
+              // 종류를 모두 적어, 새 종류가 생기면 어디에 보일지 컴파일 단계에서 정하게 한다.
+              ChannelType.file ||
+              ChannelType.accountShare ||
+              ChannelType.meetingNote ||
+              ChannelType.voice => const [
+                Expanded(child: _UnsupportedChannel()),
+              ],
+            },
+          ],
         ),
       ),
     );
@@ -187,7 +203,7 @@ class ChannelView extends StatelessWidget {
   /// 고정된 메시지 목록을 연다. 거기서 메시지를 고르면 그 메시지 앞뒤를 읽어 이 화면을
   /// 새로 연다. 지금 대화는 최근 메시지만 들고 있을 수 있어, 검색 결과에서 열 때와 같은
   /// 길(`messageId`)로 연다. 쌓지 않고 바꿔 끼워 뒤로 가기가 채널 앞 화면으로 간다.
-  Future<void> _openPins(BuildContext context) async {
+  Future<void> _openPins(BuildContext context, {required bool isDirect}) async {
     final messageId = await context.push<String>(
       '/chat/channel/$channelId/pins',
     );
@@ -197,7 +213,7 @@ class ChannelView extends StatelessWidget {
         path: '/chat/channel/$channelId',
         queryParameters: {
           'messageId': messageId,
-          if (_isDirect) 'dm': '',
+          if (isDirect) 'dm': '',
           'dmName': ?dmName,
         },
       ).toString(),
