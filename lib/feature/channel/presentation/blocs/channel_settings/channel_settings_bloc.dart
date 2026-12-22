@@ -9,6 +9,8 @@ import '../../../../profile/data/profile_store.dart';
 import '../../../../profile/data/repositories/profile_repository.dart';
 import '../../../../setting/data/preference_repository.dart';
 import '../../../../setting/domain/enums/notification_level.dart';
+import '../../../../team/data/repositories/team_repository.dart';
+import '../../../../team/domain/enums/team_permission.dart';
 import '../../../data/model/requests/update_channel_request.dart';
 import '../../../data/repositories/channel_repository.dart';
 import '../../../domain/channel_member.dart';
@@ -33,9 +35,11 @@ class ChannelSettingsBloc
     required ChannelRepository channelRepository,
     required PreferenceRepository preferenceRepository,
     required ProfileRepository profileRepository,
+    required TeamRepository teamRepository,
   }) : _channelRepository = channelRepository,
        _preferenceRepository = preferenceRepository,
        _profileRepository = profileRepository,
+       _teamRepository = teamRepository,
        super(const ChannelSettingsState.initial()) {
     on<ChannelSettingsRequested>(_onLoad);
     on<ChannelSettingsNameChanged>(_onNameChanged);
@@ -49,6 +53,7 @@ class ChannelSettingsBloc
   final ChannelRepository _channelRepository;
   final PreferenceRepository _preferenceRepository;
   final ProfileRepository _profileRepository;
+  final TeamRepository _teamRepository;
 
   /// 멤버 행에 겹쳐 보여 줄 최대 인원.
   static const _previewSize = 4;
@@ -80,8 +85,10 @@ class ChannelSettingsBloc
       ], eagerError: true);
       final channel = await channelRequest;
       final members = await membersRequest;
+      final accountId = await accountIdRequest;
+      final canManageRolesRequest = _canManageRoles(channel.teamId, accountId);
       final notification = await _preferenceRepository.fetchChannelNotification(
-        await accountIdRequest,
+        accountId,
         channelId,
       );
       final previewIds = [
@@ -105,6 +112,7 @@ class ChannelSettingsBloc
                   ),
               ],
               memberCount: members.length,
+              canManageRoles: await canManageRolesRequest,
             ),
           ),
         ),
@@ -312,6 +320,25 @@ class ChannelSettingsBloc
     final id = (await _profileRepository.fetchMe()).id;
     if (id == null) throw StateError('내 계정 id 를 알 수 없다');
     return id;
+  }
+
+  /// 내가([accountId]) [teamId] 팀에서 역할을 다룰 수 있는지. (`manage_roles`)
+  ///
+  /// 메뉴를 숨기는 데만 쓰고 서버가 다시 검사하므로, 못 읽으면 false 로 두고 화면을
+  /// 실패로 만들지 않는다. DM 채널([teamId] 가 null)도 false 다.
+  Future<bool> _canManageRoles(int? teamId, int accountId) async {
+    if (teamId == null) return false;
+    try {
+      final team = await _teamRepository.fetchTeam(teamId);
+      final permissions = await _teamRepository.fetchMyPermissions(
+        team,
+        userId: accountId,
+      );
+      return permissions.contains(TeamPermission.manageRoles);
+    } catch (e, s) {
+      Logger.e('팀 권한 조회 실패', tag: 'ChannelSettings', error: e, stackTrace: s);
+      return false;
+    }
   }
 
   /// 사용자 id → 표시 이름. 못 읽으면 빈 맵이라 `알 수 없음` 으로 보인다.
