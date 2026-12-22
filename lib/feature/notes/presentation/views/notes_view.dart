@@ -24,27 +24,56 @@ import '../widgets/note_choice_chip.dart';
 /// 회의록 목록 화면.
 ///
 /// Figma `App / Notes (회의록)` 스펙에 맞춘 다크 전용 레이아웃.
+///
+/// [channelId] 를 주면 회의록 채널 화면의 본문으로 쓴다. 그 채널의 회의록만 보이고,
+/// 머리는 채널 화면이 그리므로 앱바 대신 `새 노트` 버튼을 띄운다. 템플릿 관리는
+/// 새 노트 시트의 `관리` 로 연다.
 class NotesView extends StatelessWidget {
-  const NotesView({super.key});
+  const NotesView({this.channelId, super.key});
+
+  /// 이 채널의 회의록만 본다. null 이면 회의록 탭이다.
+  final int? channelId;
+
+  /// 목록 끝 여백. 버튼(56)과 그 아래 여백(16)을 비켜 간다.
+  static const _fabClearance = 88.0;
 
   @override
   Widget build(BuildContext context) {
     return BlocScaffold<NotesBloc, List<Note>>(
       create: (context) =>
-          NotesBloc(context.read<NotesRepository>())
+          NotesBloc(context.read<NotesRepository>(), channelId: channelId)
             ..add(const NotesRequested()),
       errorTitle: '회의록을 불러오지 못했어요',
       onRetry: (context) =>
           context.read<NotesBloc>().add(const NotesRequested()),
-      appBar: CoworkAppBar.section(
-        title: '회의록',
-        subtitle: '회의 기록 · 템플릿 기반 작성',
-        actions: const [
-          _TemplatesButton(),
-          SizedBox(width: AppSpacing.s8),
-          _NewNoteButton(),
-        ],
-      ),
+      appBar: channelId == null
+          ? CoworkAppBar.section(
+              title: '회의록',
+              subtitle: '회의 기록 · 템플릿 기반 작성',
+              actions: const [
+                _TemplatesButton(),
+                SizedBox(width: AppSpacing.s8),
+                _NewNoteButton(),
+              ],
+            )
+          : null,
+      // 목록을 읽었을 때만 띄운다. 못 읽은 채널이면 시트도 같은 이유로 실패한다.
+      floatingActionButton: switch (channelId) {
+        final channelId? => Builder(
+          builder: (context) => BlocBuilder<NotesBloc, NotesState>(
+            builder: (context, state) => state is AsyncSuccess<List<Note>>
+                ? FloatingActionButton(
+                    backgroundColor: AppColors.red400,
+                    shape: const CircleBorder(),
+                    tooltip: '새 노트',
+                    onPressed: () => _createNote(context, channelId: channelId),
+                    child: AppIcon.plus(size: 26),
+                  )
+                : const SizedBox.shrink(),
+          ),
+        ),
+        null => null,
+      },
       builder: (context, notes) => _FailureSnackBar(
         child: RefreshIndicator(
           onRefresh: () => _refresh(context),
@@ -71,11 +100,12 @@ class NotesView extends StatelessWidget {
                 )
               : ListView.separated(
                   physics: const AlwaysScrollableScrollPhysics(),
-                  padding: const EdgeInsets.fromLTRB(
+                  // 채널 화면에서는 마지막 카드가 `새 노트` 버튼에 가리지 않게 띄운다.
+                  padding: EdgeInsets.fromLTRB(
                     AppSpacing.s16,
                     AppSpacing.s12,
                     AppSpacing.s16,
-                    AppSpacing.s16,
+                    channelId == null ? AppSpacing.s16 : _fabClearance,
                   ),
                   itemCount: notes.length,
                   separatorBuilder: (_, __) =>
@@ -113,22 +143,25 @@ class _TemplatesButton extends StatelessWidget {
   }
 }
 
+/// 새 노트 시트에서 템플릿·제목을 고르면 편집 화면을 연다. [channelId] 를 주면 그
+/// 채널에 쓰고, 없으면 시트에서 채널도 고른다.
+///
+/// 회의록은 편집 화면에서 저장할 때 만들어진다. 저장하지 않고 나오면 아무것도
+/// 남지 않는다. 작성자·작성일은 서버가 채우므로 목록은 끼워 넣지 않고 다시 읽는다.
+Future<void> _createNote(BuildContext context, {int? channelId}) async {
+  final bloc = context.read<NotesBloc>();
+  final messenger = ScaffoldMessenger.of(context);
+  final draft = await _NewNoteSheet.show(context, channelId: channelId);
+  if (draft == null || !context.mounted) return;
+  final created = await context.push<Note>('/notes/new', extra: draft);
+  if (created == null) return;
+  bloc.add(const NotesRequested());
+  messenger.showSnackBar(const SnackBar(content: Text('회의록을 만들었어요.')));
+}
+
 /// `+ 새 노트` 강조 버튼. 시트에서 채널·템플릿·제목을 고르면 편집 화면을 연다.
 class _NewNoteButton extends StatelessWidget {
   const _NewNoteButton();
-
-  /// 회의록은 편집 화면에서 저장할 때 만들어진다. 저장하지 않고 나오면 아무것도
-  /// 남지 않는다. 작성자·작성일은 서버가 채우므로 목록은 끼워 넣지 않고 다시 읽는다.
-  static Future<void> _createNote(BuildContext context) async {
-    final bloc = context.read<NotesBloc>();
-    final messenger = ScaffoldMessenger.of(context);
-    final draft = await _NewNoteSheet.show(context);
-    if (draft == null || !context.mounted) return;
-    final created = await context.push<Note>('/notes/new', extra: draft);
-    if (created == null) return;
-    bloc.add(const NotesRequested());
-    messenger.showSnackBar(const SnackBar(content: Text('회의록을 만들었어요.')));
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -389,34 +422,47 @@ typedef _LoadTemplates = CommandBloc<int, List<NoteTemplate>>;
 /// 회의록 생성(새 노트) 바텀시트.
 ///
 /// Figma `App / 새 노트 (모달) — 서버 템플릿` 스펙. 회의록 채널을 고르면 그 채널의
-/// 서버 템플릿을 불러와 고르게 하고, 템플릿이 없으면 입력 전에 알린다. 본문은
+/// 서버 템플릿을 불러와 고르게 하고, 템플릿이 없으면 입력 전에 알린다. 회의록 채널
+/// 화면에서 열면 채널은 그 채널로 정해져 고르지 않는다([channelId]). 본문은
 /// 받지 않는다. 고른 값([NoteDraft])을 돌려주면 목록이 편집 화면을 열고, 회의록은
 /// 거기서 저장할 때 만들어진다.
 ///
 /// ponytail: 입력값은 시트가 닫히면 버려지는 화면 로컬 상태라 setState 로 들고,
 /// 서버 요청 상태만 [CommandBloc] 이 맡는다.
 class _NewNoteSheet extends StatefulWidget {
-  const _NewNoteSheet();
+  const _NewNoteSheet({this.channelId});
+
+  /// 정해진 채널. null 이면 시트에서 회의록 채널을 고른다.
+  final int? channelId;
 
   /// 시트를 띄우고 고른 채널·템플릿·제목을 돌려준다. 고르지 않고 닫으면 null.
-  static Future<NoteDraft?> show(BuildContext context) {
+  ///
+  /// [channelId] 를 주면 채널 목록을 읽지 않고 그 채널의 템플릿부터 읽는다.
+  static Future<NoteDraft?> show(BuildContext context, {int? channelId}) {
     final notes = context.read<NotesRepository>();
     final templates = context.read<NoteTemplateRepository>();
     return CreateSheet.show<NoteDraft>(
       context,
       (_) => MultiBlocProvider(
         providers: [
+          if (channelId == null)
+            BlocProvider(
+              create: (_) =>
+                  _LoadChannels((_) => notes.fetchNoteChannels(), tag: 'Notes')
+                    ..add(const CommandRun<void>(null)),
+            ),
           BlocProvider(
-            create: (_) =>
-                _LoadChannels((_) => notes.fetchNoteChannels(), tag: 'Notes')
-                  ..add(const CommandRun<void>(null)),
-          ),
-          BlocProvider(
-            create: (_) =>
-                _LoadTemplates(templates.fetchTemplates, tag: 'Notes'),
+            create: (_) {
+              final load = _LoadTemplates(
+                templates.fetchTemplates,
+                tag: 'Notes',
+              );
+              if (channelId != null) load.add(CommandEvent.run(channelId));
+              return load;
+            },
           ),
         ],
-        child: const _NewNoteSheet(),
+        child: _NewNoteSheet(channelId: channelId),
       ),
     );
   }
@@ -426,7 +472,7 @@ class _NewNoteSheet extends StatefulWidget {
 }
 
 class _NewNoteSheetState extends State<_NewNoteSheet> {
-  int? _channelId;
+  late int? _channelId = widget.channelId;
   int? _templateId;
   String _title = '';
 
@@ -466,15 +512,18 @@ class _NewNoteSheetState extends State<_NewNoteSheet> {
     return MultiBlocListener(
       listeners: [
         // 채널을 읽으면 첫 채널을 골라 템플릿을 읽는다.
-        BlocListener<_LoadChannels, AsyncState<List<Channel>>>(
-          listener: (context, state) {
-            if (state case AsyncSuccess(:final data) when _channelId == null) {
-              if (data.firstOrNull case final first?) {
-                _selectChannel(int.parse(first.id));
+        if (widget.channelId == null)
+          BlocListener<_LoadChannels, AsyncState<List<Channel>>>(
+            listener: (context, state) {
+              if (state case AsyncSuccess(
+                :final data,
+              ) when _channelId == null) {
+                if (data.firstOrNull case final first?) {
+                  _selectChannel(int.parse(first.id));
+                }
               }
-            }
-          },
-        ),
+            },
+          ),
         BlocListener<_LoadTemplates, AsyncState<List<NoteTemplate>>>(
           listener: (context, state) {
             if (state case AsyncSuccess(:final data)) _onTemplatesLoaded(data);
@@ -486,7 +535,15 @@ class _NewNoteSheetState extends State<_NewNoteSheet> {
   }
 
   Widget _buildSheet(BuildContext context) {
-    final channels = context.watch<_LoadChannels>().state;
+    // 채널이 정해져 있으면 채널을 고르지 않는다.
+    final channels = widget.channelId == null
+        ? context.watch<_LoadChannels>().state
+        : null;
+    final hasChannel = switch (channels) {
+      null => true,
+      AsyncSuccess(:final data) => data.isNotEmpty,
+      _ => false,
+    };
     final templates = context.watch<_LoadTemplates>().state;
 
     final loaded = switch (templates) {
@@ -501,11 +558,12 @@ class _NewNoteSheetState extends State<_NewNoteSheet> {
     return CreateSheet(
       title: '새 노트',
       children: [
-        ..._channelSection(
-          channels,
-          // 템플릿을 읽는 중에 채널을 바꾸면 그 요청은 무시되므로 잠가 둔다.
-          enabled: templates is! AsyncLoading,
-        ),
+        if (channels != null)
+          ..._channelSection(
+            channels,
+            // 템플릿을 읽는 중에 채널을 바꾸면 그 요청은 무시되므로 잠가 둔다.
+            enabled: templates is! AsyncLoading,
+          ),
         if (templates is AsyncSuccess && loaded.isEmpty)
           _SheetNotice(
             title: '이 채널에는 템플릿이 없어요',
@@ -513,7 +571,7 @@ class _NewNoteSheetState extends State<_NewNoteSheet> {
             actionLabel: '템플릿 만들기',
             onAction: _manageTemplates,
           ),
-        if (channels case AsyncSuccess(:final data) when data.isNotEmpty)
+        if (hasChannel)
           CoworkTextField(
             labelText: '제목',
             hintText: '노트 제목을 입력하세요',

@@ -3,6 +3,7 @@ import 'package:cowork_app/feature/channel/data/repositories/channel_repository.
 import 'package:cowork_app/feature/channel/domain/channel_member.dart';
 import 'package:cowork_app/feature/channel/presentation/blocs/channel_members/channel_members_bloc.dart';
 import 'package:cowork_app/feature/channel/presentation/views/members_view.dart';
+import 'package:cowork_app/feature/chat/data/repositories/dm_repository.dart';
 import 'package:cowork_app/feature/profile/data/repositories/profile_repository.dart';
 import 'package:cowork_app/feature/team/data/repositories/team_repository.dart';
 import 'package:cowork_design_system/design_system.dart';
@@ -150,6 +151,12 @@ void main() {
               value: _profiles(gateway),
             ),
             RepositoryProvider<TeamRepository>.value(value: _teams(gateway)),
+            RepositoryProvider<DmRepository>.value(
+              value: DmRepository.withDio(
+                chat: messageDio(gateway, 'chat'),
+                channel: messageDio(gateway, 'channel'),
+              ),
+            ),
           ],
           child: MaterialApp(
             theme: AppTheme.dark(),
@@ -176,6 +183,18 @@ void main() {
       expect(find.text('소유자'), findsOneWidget);
       expect(find.text('관리자'), findsOneWidget);
       expect(find.text('Backend'), findsOneWidget);
+    });
+
+    testWidgets('멤버를 누르면 그 사람의 프로필 시트를 연다', (tester) async {
+      final gateway = FakeMessageGateway();
+      await pumpMembers(tester, gateway);
+
+      await tester.tap(find.text('도윤'));
+      await tester.pumpAndSettle();
+
+      expect(gateway.calls, contains('GET /user/users/2'));
+      // 시트 제목은 불러오는 중·실패에도 보여, 읽어 온 뒤에만 보이는 버튼으로 확인한다.
+      expect(find.text('메시지 보내기'), findsOneWidget);
     });
 
     testWidgets('불러오지 못하면 에러 화면에서 다시 시도할 수 있다', (tester) async {

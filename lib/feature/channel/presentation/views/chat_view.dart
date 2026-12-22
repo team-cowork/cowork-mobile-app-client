@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:cowork_design_system/design_system.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -11,6 +13,7 @@ import '../../../../shared/widgets/unread_count_badge.dart';
 import '../../../notifications/data/repositories/notification_repository.dart';
 import '../../../profile/data/repositories/profile_repository.dart';
 import '../../../project/data/repositories/project_repository.dart';
+import '../../../team/data/pending_invite.dart';
 import '../../../team/data/repositories/team_repository.dart';
 import '../../../team/presentation/widgets/add_team_sheet.dart';
 import '../../../team/presentation/widgets/join_team_sheet.dart';
@@ -52,6 +55,8 @@ class ChatView extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              // 팀을 다 읽은 뒤라야 참여한 팀으로 옮길 수 있어 여기서 초대 링크를 받는다.
+              const _PendingInviteOpener(),
               // 팀이 없어도 초대 알림을 볼 수 있게 알림만 둔다. 자리는 헤더와 맞춘다.
               Padding(
                 padding: const EdgeInsets.fromLTRB(
@@ -96,6 +101,7 @@ class ChatView extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              const _PendingInviteOpener(),
               _ChatHeader(
                 label: data.workspaceName,
                 onTitleTap: () => TeamMenuSheet.show(
@@ -138,6 +144,16 @@ class ChatView extends StatelessWidget {
                             projectId: projectId,
                           )
                         : null,
+                    onSearchIn: (group) => context.push(
+                      Uri(
+                        path: '/search',
+                        queryParameters: {
+                          'teamId': '$teamId',
+                          'projectId': '${group.projectId}',
+                          'projectName': group.name,
+                        },
+                      ).toString(),
+                    ),
                   ),
                 ),
               ),
@@ -222,14 +238,18 @@ class ChatView extends StatelessWidget {
     messenger.showSnackBar(SnackBar(content: Text('$teamName 팀에서 나왔어요.')));
   }
 
-  /// 초대 코드 시트를 띄우고, 참여하면 그 팀으로 옮기고 알린다.
+  /// 초대 코드 시트를 띄우고, 참여하면 그 팀으로 옮기고 알린다. 초대 링크로 열면
+  /// [inviteCode] 를 채워 둔다.
   ///
   /// 참여 응답에는 팀 이름이 없다. [ChannelListEvent.teamSelected] 는 모르는 팀이면
   /// 팀 목록을 다시 읽어 찾으므로, 알림으로 들어온 팀과 같은 길로 옮긴다.
-  static Future<void> _joinTeam(BuildContext context) async {
+  static Future<void> _joinTeam(
+    BuildContext context, {
+    String? inviteCode,
+  }) async {
     final bloc = context.read<ChannelListBloc>();
     final messenger = ScaffoldMessenger.of(context);
-    final joined = await JoinTeamSheet.show(context);
+    final joined = await JoinTeamSheet.show(context, initialCode: inviteCode);
     if (joined == null || bloc.isClosed) return;
     bloc.add(ChannelListEvent.teamSelected(joined.teamId));
     messenger.showSnackBar(const SnackBar(content: Text('팀에 참여했어요.')));
@@ -486,6 +506,7 @@ class _ChannelList extends StatelessWidget {
     required this.channelGroups,
     required this.unreadCounts,
     this.onCreateChannelIn,
+    this.onSearchIn,
   });
 
   final List<ChannelGroup> channelGroups;
@@ -496,6 +517,9 @@ class _ChannelList extends StatelessWidget {
   /// 프로젝트 그룹 헤더의 `+` 를 눌렀을 때. 그 프로젝트 id 를 넘긴다.
   /// null 이면 `+` 를 두지 않는다.
   final ValueChanged<int>? onCreateChannelIn;
+
+  /// 프로젝트 그룹 헤더의 검색 버튼을 눌렀을 때. 그 프로젝트 그룹을 넘긴다.
+  final ValueChanged<ChannelGroup>? onSearchIn;
 
   @override
   Widget build(BuildContext context) {
@@ -511,6 +535,11 @@ class _ChannelList extends StatelessWidget {
                 // 프로젝트 밖 채널은 팀 메뉴의 `채널 만들기` 로 만든다.
                 onAdd: switch ((group.projectId, onCreateChannelIn)) {
                   (final projectId?, final create?) => () => create(projectId),
+                  _ => null,
+                },
+                // 프로젝트 밖 `채널` 그룹은 상단 검색으로 팀 전체에서 찾는다.
+                onSearch: switch ((group.projectId, onSearchIn)) {
+                  (_?, final search?) => () => search(group),
                   _ => null,
                 },
               ),
@@ -533,9 +562,12 @@ class _ChannelList extends StatelessWidget {
 
 /// 채널 목록의 그룹(카테고리) 헤더. 펼침/접힘 화살표와 그룹명을 표시한다.
 class _ChannelGroupHeader extends StatelessWidget {
-  const _ChannelGroupHeader({required this.label, this.onAdd});
+  const _ChannelGroupHeader({required this.label, this.onAdd, this.onSearch});
 
   final String label;
+
+  /// 이 그룹 안에서 메시지를 찾는다. 있으면 `+` 왼쪽에 돋보기를 둔다.
+  final VoidCallback? onSearch;
 
   /// 이 그룹에 채널을 만든다. 있으면 오른쪽 끝에 `+` 를 둔다.
   final VoidCallback? onAdd;
@@ -561,6 +593,23 @@ class _ChannelGroupHeader extends StatelessWidget {
               style: AppFont.itemCount.copyWith(color: AppColors.neutral300),
             ),
           ),
+          if (onSearch case final onSearch?)
+            Semantics(
+              label: '$label 에서 메시지 검색',
+              button: true,
+              child: InkWell(
+                onTap: onSearch,
+                customBorder: const CircleBorder(),
+                // `+` 와 붙어 있어 누르는 영역을 같은 크기로 둔다.
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpacing.s12,
+                    vertical: AppSpacing.s4,
+                  ),
+                  child: AppIcon.search(size: 12),
+                ),
+              ),
+            ),
           if (onAdd case final onAdd?)
             Semantics(
               label: '$label 에 채널 만들기',
@@ -668,4 +717,52 @@ class _ChannelGroupItem extends StatelessWidget {
     if (onTap == null) return row;
     return InkWell(onTap: onTap, child: row);
   }
+}
+
+/// 초대 링크로 받은 코드가 있으면 코드를 채운 참여 시트를 띄운다. 자리는 차지하지 않는다.
+///
+/// 홈이 팀을 다 읽은 뒤에만 둔다. 로그인 전이나 홈을 읽는 동안 받은 코드는
+/// [PendingInvite] 에 남아 있다가 이 위젯이 생길 때 꺼내 쓴다.
+class _PendingInviteOpener extends StatefulWidget {
+  const _PendingInviteOpener();
+
+  @override
+  State<_PendingInviteOpener> createState() => _PendingInviteOpenerState();
+}
+
+class _PendingInviteOpenerState extends State<_PendingInviteOpener> {
+  late final PendingInvite _invite;
+  late final StreamSubscription<void> _received;
+
+  @override
+  void initState() {
+    super.initState();
+    _invite = context.read<PendingInvite>();
+    _received = _invite.received.listen((_) => _scheduleOpen());
+    _scheduleOpen();
+  }
+
+  @override
+  void dispose() {
+    _received.cancel();
+    super.dispose();
+  }
+
+  /// 링크는 라우터가 홈으로 돌아오는 도중에 들어온다. 홈 위에 쌓였던 화면이 걷힌 뒤에
+  /// 띄워야 시트가 그 화면과 같이 닫히지 않는다.
+  void _scheduleOpen() {
+    WidgetsBinding.instance
+      ..addPostFrameCallback((_) {
+        if (!mounted) return;
+        final code = _invite.take();
+        if (code == null) return;
+        // 링크는 page 만 걷는다. 떠 있던 시트·대화상자 위에 또 쌓이지 않게 닫는다.
+        Navigator.of(context).popUntil((route) => route.settings is Page);
+        ChatView._joinTeam(context, inviteCode: code);
+      })
+      ..ensureVisualUpdate();
+  }
+
+  @override
+  Widget build(BuildContext context) => const SizedBox.shrink();
 }

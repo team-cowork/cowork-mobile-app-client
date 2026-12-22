@@ -1,3 +1,4 @@
+import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'dm_test_server.dart';
@@ -48,5 +49,42 @@ void main() {
 
     expect(gateway.bodies['POST /channel/dms'], {'targetUserId': 2});
     expect(channelId, 77);
+  });
+
+  test('차단 목록은 감싼 응답의 id 배열을 읽는다', () async {
+    final gateway = FakeDmGateway()..blockedIds.addAll([2, 5]);
+
+    final ids = await dmRepositoryOf(gateway).fetchBlockedUserIds();
+
+    expect(gateway.calls, ['GET /chat/chat/block']);
+    expect(ids, {2, 5});
+  });
+
+  test('차단 목록이 비어 있으면 빈 집합이다', () async {
+    final ids = await dmRepositoryOf(FakeDmGateway()).fetchBlockedUserIds();
+
+    expect(ids, isEmpty);
+  });
+
+  test('차단과 해제는 상대 id 경로로 POST·DELETE 를 보낸다', () async {
+    final gateway = FakeDmGateway();
+    final repository = dmRepositoryOf(gateway);
+
+    await repository.blockUser(2);
+    await repository.unblockUser(2);
+
+    expect(gateway.calls, [
+      'POST /chat/chat/block/2',
+      'DELETE /chat/chat/block/2',
+    ]);
+  });
+
+  test('서버가 차단을 거절하면 던진다', () async {
+    final gateway = FakeDmGateway()..failing = 'POST /chat/chat/block/2';
+
+    await expectLater(
+      dmRepositoryOf(gateway).blockUser(2),
+      throwsA(isA<DioException>()),
+    );
   });
 }

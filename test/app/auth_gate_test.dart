@@ -6,6 +6,7 @@ import 'package:cowork_app/feature/auth/data/auth_repository.dart';
 import 'package:cowork_app/feature/auth/presentation/blocs/auth/auth_bloc.dart';
 import 'package:cowork_app/feature/auth/presentation/views/login_view.dart';
 import 'package:cowork_app/feature/notifications/data/repositories/notification_repository.dart';
+import 'package:cowork_app/feature/team/data/pending_invite.dart';
 import 'package:cowork_design_system/design_system.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
@@ -108,6 +109,7 @@ void main() {
           RepositoryProvider.value(value: projectRepositoryOf(server)),
           RepositoryProvider.value(value: channelUnreadRepositoryOf(server)),
           RepositoryProvider<ChatSocket>.value(value: FakeChatSocket()),
+          RepositoryProvider.value(value: PendingInvite()),
           RepositoryProvider.value(
             value: NotificationRepository(FakeNotificationStream()),
           ),

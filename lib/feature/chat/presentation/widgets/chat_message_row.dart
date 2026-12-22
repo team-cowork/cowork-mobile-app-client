@@ -20,6 +20,7 @@ class ChatMessageRow extends StatelessWidget {
     this.onAttachmentTap,
     this.imageBuilder,
     this.onReactionTap,
+    this.onAuthorTap,
     super.key,
   });
 
@@ -38,6 +39,9 @@ class ChatMessageRow extends StatelessWidget {
   /// 반응 칩을 눌렀다. 그 이모지를 넘긴다. 없으면 칩을 눌러도 아무 일도 없다.
   final ValueChanged<String>? onReactionTap;
 
+  /// 작성자 아바타를 눌렀다. 없으면 아바타도 메시지 줄과 같이 눌린다.
+  final VoidCallback? onAuthorTap;
+
   @override
   Widget build(BuildContext context) {
     final Widget item = CoworkMessageItem(
@@ -45,18 +49,35 @@ class ChatMessageRow extends StatelessWidget {
       timestamp: message.timestamp,
       message: message.text,
       initials: message.author.avatarInitial,
-      avatar: CoworkAvatar(
-        initials: message.author.avatarInitial,
-        size: avatarSize,
-        backgroundColor: message.avatarColor.toColor(),
-        foregroundColor: AppColors.white,
-      ),
+      avatar: _avatar(),
       // 본문 칸 안에 그려야 파일만 있는 메시지도 머리줄 바로 아래에 붙는다.
       footer: _footer(context),
     );
 
     if (onTap == null && onLongPress == null) return item;
     return InkWell(onTap: onTap, onLongPress: onLongPress, child: item);
+  }
+
+  Widget _avatar() {
+    final avatar = CoworkAvatar(
+      initials: message.author.avatarInitial,
+      size: avatarSize,
+      backgroundColor: message.avatarColor.toColor(),
+      foregroundColor: AppColors.white,
+    );
+    if (onAuthorTap == null) return avatar;
+    // 메시지 줄 전체가 눌리는 InkWell 안이라, 아바타를 따로 떼어 프로필 열기를 준다.
+    return Semantics(
+      container: true,
+      button: true,
+      label: '${message.author.name} 프로필',
+      excludeSemantics: true,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onAuthorTap,
+        child: avatar,
+      ),
+    );
   }
 
   Widget? _footer(BuildContext context) {
