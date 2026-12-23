@@ -183,6 +183,7 @@ class FakeMessageGateway implements HttpClientAdapter {
       ]),
       'GET /chat/chat/channels/10/messages' => await _list(uri.queryParameters),
       'POST /chat/chat/channels/10/messages' => _ok({'queued': true}),
+      'POST /chat/chat/channels/10/slash-commands' => _ok({'queued': true}),
       'GET /chat/chat/channels/10/pins' => _ok(pins),
       'POST /chat/chat/channels/10/files/presigned-url' => _ok(
         _presign(bodies[call]!),

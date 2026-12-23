@@ -7,6 +7,7 @@ import 'package:cowork_app/feature/chat/data/repositories/message_repository.dar
 import 'package:cowork_app/feature/chat/domain/chat_upload.dart';
 import 'package:cowork_app/feature/chat/presentation/blocs/channel_message/channel_message_bloc.dart';
 import 'package:cowork_app/feature/profile/data/repositories/profile_repository.dart';
+import 'package:cowork_app/shared/domain/upload_file.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -1829,6 +1830,119 @@ void main() {
       socket.push('message:unpinned', {'messageId': 'm1', 'channelId': 10});
       await pumpEventQueue();
       expect(pinnedOf(bloc, 'm1'), isFalse);
+    });
+  });
+
+  group('슬래시 커맨드', () {
+    const command = 'POST /chat/chat/channels/10/slash-commands';
+    const send = 'POST /chat/chat/channels/10/messages';
+
+    /// 프로젝트 7 에 속한 채널을 연 Bloc.
+    Future<(ChannelMessageBloc, FakeMessageGateway)> projectChannel() async {
+      final gateway = FakeMessageGateway();
+      gateway.channel['projectId'] = 7;
+      final bloc = await _loaded(gateway, FakeChatSocket());
+      addTearDown(bloc.close);
+      return (bloc, gateway);
+    }
+
+    Future<bool> sent(
+      ChannelMessageBloc bloc,
+      String text, {
+      List<UploadFile> files = const [],
+    }) async {
+      final accepted = Completer<bool>();
+      bloc.add(
+        ChannelMessageEvent.sent(text, files: files, accepted: accepted),
+      );
+      final result = await accepted.future;
+      await pumpEventQueue();
+      return result;
+    }
+
+    test('/issue 는 일반 메시지 대신 이슈 커맨드로 보내고 요청했다고 알린다', () async {
+      final (bloc, gateway) = await projectChannel();
+
+      expect(await sent(bloc, '/issue 로그인 버그\n재현 방법'), isTrue);
+
+      expect(gateway.bodies[command], {
+        'command': 'github.issue.create',
+        'payload': {'projectId': 7, 'title': '로그인 버그', 'body': '재현 방법'},
+      });
+      expect(gateway.calls, isNot(contains(send)));
+      // 결과는 서버가 채널 메시지로 보내므로 대화에 먼저 올리지 않는다.
+      expect(_texts(bloc), ['첫 번째', '두 번째']);
+      expect(
+        _data(bloc).errorMessage,
+        'GitHub 이슈 생성을 요청했어요. 결과는 채널 메시지로 알려 드려요.',
+      );
+    });
+
+    test('제목이 없으면 보내지 않고 false 로 끝내 입력을 되돌린다', () async {
+      final (bloc, gateway) = await projectChannel();
+
+      expect(await sent(bloc, '/issue'), isFalse);
+
+      expect(gateway.calls, isNot(contains(command)));
+      expect(gateway.calls, isNot(contains(send)));
+      expect(_data(bloc).errorMessage, '/issue 뒤에 이슈 제목을 적어 주세요.');
+    });
+
+    test('프로젝트에 속하지 않은 채널이면 보내지 않고 알린다', () async {
+      final gateway = FakeMessageGateway();
+      final bloc = await _loaded(gateway, FakeChatSocket());
+      addTearDown(bloc.close);
+
+      expect(await sent(bloc, '/issue 버그'), isFalse);
+
+      expect(gateway.calls, isNot(contains(command)));
+      expect(gateway.calls, isNot(contains(send)));
+      expect(_data(bloc).errorMessage, '/issue 는 프로젝트에 속한 채널에서만 쓸 수 있어요.');
+    });
+
+    test('파일이 있으면 커맨드도 일반 메시지도 보내지 않고 파일을 올리지 않는다', () async {
+      final (bloc, gateway) = await projectChannel();
+
+      expect(
+        await sent(bloc, '/issue 버그', files: [uploadFileOf('a.png')]),
+        isFalse,
+      );
+
+      expect(gateway.calls, isNot(contains(command)));
+      expect(gateway.calls, isNot(contains(send)));
+      expect(gateway.calls.where((c) => c.contains('/files/')), isEmpty);
+      expect(_texts(bloc), ['첫 번째', '두 번째']);
+      expect(_data(bloc).errorMessage, '커맨드는 파일과 함께 보낼 수 없어요. 파일을 빼고 보내 주세요.');
+    });
+
+    test('서버가 거절하면 사유를 알리고 false 로 끝낸다', () async {
+      final (bloc, gateway) = await projectChannel();
+      gateway.rejections[command] = (403, 'GitHub 이슈 생성 권한이 없습니다');
+
+      expect(await sent(bloc, '/issue 버그'), isFalse);
+
+      expect(_data(bloc).errorMessage, '(403) GitHub 이슈 생성 권한이 없습니다');
+    });
+
+    test('DM 은 커맨드 없이 글 그대로 보낸다', () async {
+      final gateway = FakeMessageGateway();
+      gateway.channel.remove('teamId');
+      final bloc = await _loaded(gateway, FakeChatSocket());
+      addTearDown(bloc.close);
+
+      expect(await sent(bloc, '/issue 버그'), isTrue);
+
+      expect(gateway.calls, isNot(contains(command)));
+      expect(gateway.bodies[send]!['content'], '/issue 버그');
+    });
+
+    test('/issue 가 아닌 / 글은 일반 메시지로 보낸다', () async {
+      final (bloc, gateway) = await projectChannel();
+
+      expect(await sent(bloc, '/shrug'), isTrue);
+
+      expect(gateway.calls, isNot(contains(command)));
+      expect(gateway.bodies[send]!['content'], '/shrug');
     });
   });
 }
