@@ -51,6 +51,23 @@ void main() {
       expect(_data(bloc).channels.map((c) => c.name), ['github', '일반']);
     });
 
+    test('알림을 메시지로 보여 줄 수 없는 채널은 후보에서 뺀다', () async {
+      final server = FakeGithubRepoServer();
+      server.channels = [
+        for (final (index, type) in [
+          'MEETING_NOTE',
+          'FILE_SHARE',
+          'ACCOUNT_SHARE',
+        ].indexed)
+          {'id': 20 + index, 'name': type, 'viewType': type, 'projectId': 1},
+        ...server.channels,
+      ];
+      final bloc = await _loaded(server);
+      addTearDown(bloc.close);
+
+      expect(_data(bloc).channels.map((c) => c.name), ['github', '일반']);
+    });
+
     test('채널을 읽지 못하면 실패 상태가 된다', () async {
       final bloc = await _loaded(
         FakeGithubRepoServer()..failing.add('GET /channel/teams/1/channels'),
@@ -436,7 +453,7 @@ void main() {
       await pumpView(tester, server);
       await openChannelSheet(tester);
 
-      expect(find.text('프로젝트에 속한 채널이 없어요.'), findsOneWidget);
+      expect(find.text('알림을 받을 수 있는 채널이 없어요.'), findsOneWidget);
     });
 
     testWidgets('해제 확인을 취소하면 해제하지 않는다', (tester) async {

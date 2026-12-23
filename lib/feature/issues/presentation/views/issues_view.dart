@@ -26,6 +26,13 @@ class IssuesView extends StatefulWidget {
 class _IssuesViewState extends State<IssuesView> {
   IssueStatus _selected = IssueStatus.planned;
 
+  /// 저장소 관리를 연다. 연결·해제했을 수 있어 돌아오면 대상을 다시 읽는다.
+  static Future<void> _openRepos(BuildContext context) async {
+    final bloc = context.read<IssuesBloc>();
+    await context.push('/issues/repos');
+    if (!bloc.isClosed) bloc.add(const IssuesEvent.requested());
+  }
+
   @override
   Widget build(BuildContext context) {
     return BlocScaffold<IssuesBloc, IssuesData>(
@@ -35,6 +42,11 @@ class _IssuesViewState extends State<IssuesView> {
       errorTitle: '이슈를 불러오지 못했어요',
       onRetry: (context) =>
           context.read<IssuesBloc>().add(const IssuesEvent.requested()),
+      // GitHub 연결이 끊겨 이슈를 못 읽을 때도 저장소 관리로 가서 고칠 수 있게 한다.
+      failureHeader: (context) => IssuesHeader(
+        projectLabel: '저장소를 확인해 주세요',
+        onReposTap: () => _openRepos(context),
+      ),
       floatingActionButton: Builder(
         builder: (context) => BlocBuilder<IssuesBloc, IssuesState>(
           builder: (context, state) {
@@ -78,12 +90,7 @@ class _IssuesViewState extends State<IssuesView> {
               children: [
                 IssuesHeader(
                   projectLabel: target?.label ?? '연결된 저장소 없음',
-                  // 저장소를 연결·해제했을 수 있어 돌아오면 대상을 다시 읽는다.
-                  onReposTap: () async {
-                    final bloc = context.read<IssuesBloc>();
-                    await context.push('/issues/repos');
-                    if (!bloc.isClosed) bloc.add(const IssuesEvent.requested());
-                  },
+                  onReposTap: () => _openRepos(context),
                   onPullsTap: target == null
                       ? null
                       : () => context.push('/pulls', extra: target),
