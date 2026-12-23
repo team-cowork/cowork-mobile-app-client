@@ -22,6 +22,7 @@ import '../../../channel/domain/enums/channel_type.dart';
 import '../../../notes/presentation/views/notes_view.dart';
 import '../../../profile/data/repositories/profile_repository.dart';
 import '../../../profile/presentation/widgets/user_profile_sheet.dart';
+import '../../../voice/presentation/views/voice_channel_view.dart';
 import '../../data/repositories/chat_file_repository.dart';
 import '../../data/repositories/dm_repository.dart';
 import '../../data/repositories/message_repository.dart';
@@ -208,8 +209,8 @@ class ChannelView extends StatelessWidget {
                   ),
                 ],
                 // 종류를 모두 적어, 새 종류가 생기면 어디에 보일지 컴파일 단계에서 정하게 한다.
-                ChannelType.voice => const [
-                  Expanded(child: _UnsupportedChannel()),
+                ChannelType.voice => [
+                  Expanded(child: VoiceChannelView(channelId: channelId)),
                 ],
               },
             ],
@@ -386,25 +387,6 @@ class _DmBlockedNotice extends StatelessWidget {
 
   static bool _isBlocked(DmBlockState state) =>
       state is AsyncSuccess<DmBlockData> && state.data.isBlocked;
-}
-
-/// 앱에서 아직 열 수 없는 종류(음성)의 채널 본문.
-class _UnsupportedChannel extends StatelessWidget {
-  const _UnsupportedChannel();
-
-  @override
-  Widget build(BuildContext context) {
-    return const Center(
-      child: Padding(
-        padding: EdgeInsets.all(AppSpacing.s16),
-        child: CoworkEmptyState(
-          icon: Icons.construction_outlined,
-          title: '아직 앱에서 열 수 없는 채널이에요',
-          description: '이 채널은 웹에서 열어 주세요',
-        ),
-      ),
-    );
-  }
 }
 
 /// 최신 메시지가 아래에 붙는 대화 목록. 위 끝 근처까지 올리면 이전 메시지를, 과거

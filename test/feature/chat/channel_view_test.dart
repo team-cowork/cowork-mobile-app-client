@@ -425,16 +425,6 @@ void main() {
         isNot(contains('POST /chat/chat/channels/10/read')),
       );
     });
-
-    testWidgets('앱에서 아직 열 수 없는 종류는 안내를 보인다', (tester) async {
-      final gateway = FakeMessageGateway(messages: [otherMessage]);
-      gateway.channel['viewType'] = 'VOICE';
-      await pumpChannel(tester, gateway);
-
-      expect(find.text('아직 앱에서 열 수 없는 채널이에요'), findsOneWidget);
-      expect(messageText('남의 메시지'), findsNothing);
-      expect(find.text('메시지를 입력하세요'), findsNothing);
-    });
   });
 
   testWidgets('메시지를 누르면 이 채널에서 그 메시지의 스레드로 간다', (tester) async {

@@ -36,18 +36,31 @@ import 'package:cowork_app/feature/team/data/pending_invite.dart';
 import 'package:cowork_app/feature/team/data/repositories/team_github_repository.dart';
 import 'package:cowork_app/feature/team/data/repositories/team_repository.dart';
 import 'package:cowork_app/feature/team/data/repositories/team_role_repository.dart';
+import 'package:cowork_app/feature/voice/data/repositories/voice_repository.dart';
 import 'package:cowork_design_system/design_system.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:livekit_client/livekit_client.dart' show LiveKitClient;
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   DgsmOAuthConfig.assertConfigured();
   DevHttpOverrides.installIfDebug();
   await _initFirebase();
+  await _initLiveKit();
   runApp(const CoworkApp());
+}
+
+/// 음성 채널(LiveKit)은 다른 WebRTC 호출보다 먼저 한 번 초기화해야 한다. 실패해도
+/// 앱은 띄운다. 그때 LiveKit 은 WebRTC 기본 설정으로 돈다.
+Future<void> _initLiveKit() async {
+  try {
+    await LiveKitClient.initialize();
+  } catch (e, s) {
+    Logger.e('LiveKit 초기화 실패', error: e, stackTrace: s);
+  }
 }
 
 /// Firebase 설정 파일(`google-services.json`)은 커밋하지 않는다. 옵션 없이 부르면
@@ -87,6 +100,9 @@ class CoworkApp extends StatelessWidget {
         RepositoryProvider(
           create: (context) =>
               ChannelRepository(context.read<AuthRepository>()),
+        ),
+        RepositoryProvider(
+          create: (context) => VoiceRepository(context.read<AuthRepository>()),
         ),
         RepositoryProvider(
           create: (context) =>
