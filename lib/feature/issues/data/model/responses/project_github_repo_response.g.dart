@@ -11,6 +11,7 @@ _ProjectGithubRepoResponse _$ProjectGithubRepoResponseFromJson(
 ) => _ProjectGithubRepoResponse(
   id: (json['id'] as num).toInt(),
   githubRepoUrl: json['githubRepoUrl'] as String? ?? '',
+  githubWebhookChannelId: (json['githubWebhookChannelId'] as num?)?.toInt(),
 );
 
 Map<String, dynamic> _$ProjectGithubRepoResponseToJson(
@@ -18,4 +19,5 @@ Map<String, dynamic> _$ProjectGithubRepoResponseToJson(
 ) => <String, dynamic>{
   'id': instance.id,
   'githubRepoUrl': instance.githubRepoUrl,
+  'githubWebhookChannelId': instance.githubWebhookChannelId,
 };

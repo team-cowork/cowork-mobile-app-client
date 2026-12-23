@@ -7,6 +7,7 @@ import 'package:cowork_app/feature/chat/data/repositories/message_repository.dar
 import 'package:cowork_app/feature/chat/domain/chat_upload.dart';
 import 'package:cowork_app/feature/chat/presentation/blocs/channel_message/channel_message_bloc.dart';
 import 'package:cowork_app/feature/profile/data/repositories/profile_repository.dart';
+import 'package:cowork_app/shared/domain/upload_file.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -567,7 +568,7 @@ void main() {
   test('메시지를 보여 주지 않는 종류의 채널은 열거나 새 메시지가 와도 읽음으로 알리지 않는다', () async {
     const read = 'POST /chat/chat/channels/10/read';
     final gateway = FakeMessageGateway();
-    gateway.channel['viewType'] = 'FILE_SHARE';
+    gateway.channel['viewType'] = 'ACCOUNT_SHARE';
     final socket = FakeChatSocket();
     final bloc = _bloc(gateway, socket)
       ..add(const ChannelMessageEvent.requested());
@@ -575,7 +576,7 @@ void main() {
     await bloc.stream.firstWhere((s) => s is AsyncSuccess<ChannelConversation>);
     await pumpEventQueue();
 
-    expect(_data(bloc).type, ChannelType.file);
+    expect(_data(bloc).type, ChannelType.accountShare);
     expect(gateway.calls, isNot(contains(read)));
 
     socket.push('message', messageJson('m3', 2, '파일을 올렸어요'));
@@ -1839,6 +1840,257 @@ void main() {
       socket.push('message:unpinned', {'messageId': 'm1', 'channelId': 10});
       await pumpEventQueue();
       expect(pinnedOf(bloc, 'm1'), isFalse);
+    });
+  });
+
+  group('링크 미리보기는', () {
+    Map<String, dynamic> embedJson(String title) => {
+      'url': 'https://example.com/$title',
+      'siteName': '예시',
+      'title': title,
+      'description': null,
+      'imageUrl': null,
+      'color': null,
+    };
+
+    List<String?> titles(ChannelMessageBloc bloc, String messageId) => [
+      for (final embed in _data(
+        bloc,
+      ).messages.firstWhere((m) => m.id == messageId).embeds)
+        embed.title,
+    ];
+
+    test('목록 응답에 있으면 메시지에 싣는다', () async {
+      final gateway = FakeMessageGateway(
+        messages: [
+          {
+            ...messageJson('m1', 2, 'https://example.com/a'),
+            'embeds': [embedJson('가')],
+          },
+        ],
+      );
+      final bloc = await _loaded(gateway, FakeChatSocket());
+      addTearDown(bloc.close);
+
+      expect(titles(bloc, 'm1'), ['가']);
+    });
+
+    test('갱신 이벤트로 붙이고, 빈 목록이 오면 뗀다', () async {
+      final socket = FakeChatSocket();
+      final bloc = await _loaded(FakeMessageGateway(), socket);
+      addTearDown(bloc.close);
+
+      socket.push('message:embeds:updated', {
+        'messageId': 'm1',
+        'embeds': [embedJson('가')],
+      });
+      await pumpEventQueue();
+      expect(titles(bloc, 'm1'), ['가']);
+
+      socket.push('message:embeds:updated', {
+        'messageId': 'm1',
+        'embeds': <dynamic>[],
+      });
+      await pumpEventQueue();
+      expect(titles(bloc, 'm1'), isEmpty);
+    });
+
+    test('목록에 없는 메시지의 갱신은 무시한다', () async {
+      final socket = FakeChatSocket();
+      final bloc = await _loaded(FakeMessageGateway(), socket);
+      addTearDown(bloc.close);
+      final before = bloc.state;
+
+      socket.push('message:embeds:updated', {
+        'messageId': 'unknown',
+        'embeds': [embedJson('가')],
+      });
+      await pumpEventQueue();
+
+      expect(bloc.state, before);
+    });
+
+    test('처음 불러오는 중에 온 갱신도 다 불러온 뒤 붙인다', () async {
+      final socket = FakeChatSocket();
+      final gateway = FakeMessageGateway();
+      final gate = Completer<void>();
+      gateway.listGate = gate.future;
+      final bloc = _bloc(gateway, socket)
+        ..add(const ChannelMessageEvent.requested());
+      addTearDown(bloc.close);
+      await pumpEventQueue();
+
+      socket.push('message:embeds:updated', {
+        'messageId': 'm1',
+        'embeds': [embedJson('가')],
+      });
+      await pumpEventQueue();
+      gate.complete();
+      await bloc.stream.firstWhere(
+        (s) => s is AsyncSuccess<ChannelConversation>,
+      );
+
+      expect(titles(bloc, 'm1'), ['가']);
+    });
+
+    test('다시 읽는 사이 온 갱신은 읽어 온 이전 응답에 지워지지 않는다', () async {
+      final gateway = FakeMessageGateway();
+      final socket = FakeChatSocket();
+      final bloc = await _loaded(gateway, socket);
+      addTearDown(bloc.close);
+
+      final gate = Completer<void>();
+      gateway.listGate = gate.future;
+      socket.reconnect();
+      await pumpEventQueue();
+      socket.push('message:embeds:updated', {
+        'messageId': 'm1',
+        'embeds': [embedJson('가')],
+      });
+      await pumpEventQueue();
+      gate.complete();
+      await pumpEventQueue();
+
+      expect(titles(bloc, 'm1'), ['가']);
+    });
+
+    test('이전 메시지를 읽는 사이 온 갱신도 읽어 온 메시지에 붙인다', () async {
+      final gateway = FakeMessageGateway(
+        messages: [
+          for (var i = MessageRepository.pageSize; i >= 0; i--)
+            messageJson('m${i.toString().padLeft(3, '0')}', 2, '$i'),
+        ],
+      );
+      final socket = FakeChatSocket();
+      final bloc = await _loaded(gateway, socket);
+      addTearDown(bloc.close);
+
+      final gate = Completer<void>();
+      gateway.listGate = gate.future;
+      bloc.add(const ChannelMessageEvent.olderRequested());
+      await pumpEventQueue();
+      socket.push('message:embeds:updated', {
+        'messageId': 'm000',
+        'embeds': [embedJson('가')],
+      });
+      await pumpEventQueue();
+      gate.complete();
+      await pumpEventQueue();
+
+      expect(titles(bloc, 'm000'), ['가']);
+    });
+  });
+
+  group('슬래시 커맨드', () {
+    const command = 'POST /chat/chat/channels/10/slash-commands';
+    const send = 'POST /chat/chat/channels/10/messages';
+
+    /// 프로젝트 7 에 속한 채널을 연 Bloc.
+    Future<(ChannelMessageBloc, FakeMessageGateway)> projectChannel() async {
+      final gateway = FakeMessageGateway();
+      gateway.channel['projectId'] = 7;
+      final bloc = await _loaded(gateway, FakeChatSocket());
+      addTearDown(bloc.close);
+      return (bloc, gateway);
+    }
+
+    Future<bool> sent(
+      ChannelMessageBloc bloc,
+      String text, {
+      List<UploadFile> files = const [],
+    }) async {
+      final accepted = Completer<bool>();
+      bloc.add(
+        ChannelMessageEvent.sent(text, files: files, accepted: accepted),
+      );
+      final result = await accepted.future;
+      await pumpEventQueue();
+      return result;
+    }
+
+    test('/issue 는 일반 메시지 대신 이슈 커맨드로 보내고 요청했다고 알린다', () async {
+      final (bloc, gateway) = await projectChannel();
+
+      expect(await sent(bloc, '/issue 로그인 버그\n재현 방법'), isTrue);
+
+      expect(gateway.bodies[command], {
+        'command': 'github.issue.create',
+        'payload': {'projectId': 7, 'title': '로그인 버그', 'body': '재현 방법'},
+      });
+      expect(gateway.calls, isNot(contains(send)));
+      // 결과는 서버가 채널 메시지로 보내므로 대화에 먼저 올리지 않는다.
+      expect(_texts(bloc), ['첫 번째', '두 번째']);
+      expect(
+        _data(bloc).errorMessage,
+        'GitHub 이슈 생성을 요청했어요. 결과는 채널 메시지로 알려 드려요.',
+      );
+    });
+
+    test('제목이 없으면 보내지 않고 false 로 끝내 입력을 되돌린다', () async {
+      final (bloc, gateway) = await projectChannel();
+
+      expect(await sent(bloc, '/issue'), isFalse);
+
+      expect(gateway.calls, isNot(contains(command)));
+      expect(gateway.calls, isNot(contains(send)));
+      expect(_data(bloc).errorMessage, '/issue 뒤에 이슈 제목을 적어 주세요.');
+    });
+
+    test('프로젝트에 속하지 않은 채널이면 보내지 않고 알린다', () async {
+      final gateway = FakeMessageGateway();
+      final bloc = await _loaded(gateway, FakeChatSocket());
+      addTearDown(bloc.close);
+
+      expect(await sent(bloc, '/issue 버그'), isFalse);
+
+      expect(gateway.calls, isNot(contains(command)));
+      expect(gateway.calls, isNot(contains(send)));
+      expect(_data(bloc).errorMessage, '/issue 는 프로젝트에 속한 채널에서만 쓸 수 있어요.');
+    });
+
+    test('파일이 있으면 커맨드도 일반 메시지도 보내지 않고 파일을 올리지 않는다', () async {
+      final (bloc, gateway) = await projectChannel();
+
+      expect(
+        await sent(bloc, '/issue 버그', files: [uploadFileOf('a.png')]),
+        isFalse,
+      );
+
+      expect(gateway.calls, isNot(contains(command)));
+      expect(gateway.calls, isNot(contains(send)));
+      expect(gateway.calls.where((c) => c.contains('/files/')), isEmpty);
+      expect(_texts(bloc), ['첫 번째', '두 번째']);
+      expect(_data(bloc).errorMessage, '커맨드는 파일과 함께 보낼 수 없어요. 파일을 빼고 보내 주세요.');
+    });
+
+    test('서버가 거절하면 사유를 알리고 false 로 끝낸다', () async {
+      final (bloc, gateway) = await projectChannel();
+      gateway.rejections[command] = (403, 'GitHub 이슈 생성 권한이 없습니다');
+
+      expect(await sent(bloc, '/issue 버그'), isFalse);
+
+      expect(_data(bloc).errorMessage, '(403) GitHub 이슈 생성 권한이 없습니다');
+    });
+
+    test('DM 은 커맨드 없이 글 그대로 보낸다', () async {
+      final gateway = FakeMessageGateway();
+      gateway.channel.remove('teamId');
+      final bloc = await _loaded(gateway, FakeChatSocket());
+      addTearDown(bloc.close);
+
+      expect(await sent(bloc, '/issue 버그'), isTrue);
+
+      expect(gateway.calls, isNot(contains(command)));
+      expect(gateway.bodies[send]!['content'], '/issue 버그');
+    });
+
+    test('/issue 가 아닌 / 글은 일반 메시지로 보낸다', () async {
+      final (bloc, gateway) = await projectChannel();
+
+      expect(await sent(bloc, '/shrug'), isTrue);
+
+      expect(gateway.calls, isNot(contains(command)));
+      expect(gateway.bodies[send]!['content'], '/shrug');
     });
   });
 }

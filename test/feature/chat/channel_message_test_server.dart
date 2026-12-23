@@ -183,6 +183,7 @@ class FakeMessageGateway implements HttpClientAdapter {
       ]),
       'GET /chat/chat/channels/10/messages' => await _list(uri.queryParameters),
       'POST /chat/chat/channels/10/messages' => _ok({'queued': true}),
+      'POST /chat/chat/channels/10/slash-commands' => _ok({'queued': true}),
       'GET /chat/chat/channels/10/pins' => _ok(pins),
       'POST /chat/chat/channels/10/files/presigned-url' => _ok(
         _presign(bodies[call]!),
@@ -211,6 +212,11 @@ class FakeMessageGateway implements HttpClientAdapter {
                 'nickname': nickname,
             },
         ],
+      }),
+      // 다른 사람 프로필(`GET /users/{id}`). 이름만 싣는다.
+      _ when path.startsWith('/user/users/') => _ok({
+        'id': int.parse(path.split('/').last),
+        'name': users[int.parse(path.split('/').last)] ?? '',
       }),
       _ => ResponseBody.fromString('', 204),
     };

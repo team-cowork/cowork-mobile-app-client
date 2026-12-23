@@ -17,18 +17,25 @@ import '../../../../shared/utils/external_url.dart';
 import '../../../../shared/utils/file_picking.dart';
 import '../../../../shared/widgets/bloc_scaffold.dart';
 import '../../../channel/data/repositories/channel_repository.dart';
+import '../../../channel/presentation/widgets/account_share_channel_body.dart';
 import '../../../channel/domain/enums/channel_type.dart';
+import '../../../notes/presentation/views/notes_view.dart';
 import '../../../profile/data/repositories/profile_repository.dart';
+import '../../../profile/presentation/widgets/user_profile_sheet.dart';
 import '../../data/repositories/chat_file_repository.dart';
 import '../../data/repositories/dm_repository.dart';
 import '../../data/repositories/message_repository.dart';
+import '../../domain/chat_embed.dart';
 import '../../domain/chat_message.dart';
 import '../blocs/channel_message/channel_message_bloc.dart';
 import '../blocs/channel_typing/channel_typing_bloc.dart';
 import '../blocs/dm_block/dm_block_bloc.dart';
 import '../utils/attachment_opener.dart';
+import '../utils/embed_link_opener.dart';
 import '../widgets/attachment_image_preview.dart';
 import '../widgets/chat_message_row.dart';
+import '../widgets/file_share_channel_body.dart';
+import '../widgets/slash_command_suggestions.dart';
 
 class ChannelView extends StatelessWidget {
   const ChannelView({
@@ -145,7 +152,7 @@ class ChannelView extends StatelessWidget {
                   context.push('/chat/channel/$channelId/members'),
               onMoreTap: isDirect
                   ? () => _openDmMenu(context)
-                  : () => context.push('/chat/channel/$channelId/settings'),
+                  : () => _openSettings(context),
               // 메시지를 보여 주는 종류에만 고정 메시지가 있다.
               onPinsTap: switch (data.type) {
                 ChannelType.chat || ChannelType.webhook => () => _openPins(
@@ -176,9 +183,17 @@ class ChannelView extends StatelessWidget {
                       AppSpacing.s12,
                       AppSpacing.s24,
                     ),
-                    child: _MessageComposer(pickFiles: pickFiles),
+                    child: _MessageComposer(
+                      pickFiles: pickFiles,
+                      showsCommands: !isDirect,
+                    ),
                   ),
                 ),
+              ],
+              // 회의록 채널은 그 채널의 회의록 목록을 보여 준다. 메시지를 보여 주지
+              // 않아 읽음도 알리지 않는다(웹과 같다).
+              ChannelType.meetingNote => [
+                Expanded(child: NotesView(channelId: channelId)),
               ],
               // 웹훅 채널은 외부 서비스가 메시지를 올리는 곳이라 읽기만 한다.
               ChannelType.webhook => [
@@ -186,10 +201,30 @@ class ChannelView extends StatelessWidget {
                   child: _MessageList(data: data, openUrl: openUrl),
                 ),
               ],
+              // 계정 공유 채널은 팀이 같이 쓰는 계정을 모아 보인다.
+              ChannelType.accountShare => [
+                Expanded(
+                  child: AccountShareChannelBody(
+                    channelId: channelId,
+                    openUrl: openUrl,
+                  ),
+                ),
+              ],
+              // 파일 공유 채널은 올라온 파일을 모아 보여 준다. 올리기는 이 대화 Bloc 이 한다.
+              ChannelType.file => [
+                Expanded(
+                  child: FileShareChannelBody(
+                    channelId: channelId,
+                    uploads: [
+                      for (final message in data.messages)
+                        if (message.upload != null) message,
+                    ],
+                    openUrl: openUrl,
+                    pickFiles: pickFiles,
+                  ),
+                ),
+              ],
               // 종류를 모두 적어, 새 종류가 생기면 어디에 보일지 컴파일 단계에서 정하게 한다.
-              ChannelType.file ||
-              ChannelType.accountShare ||
-              ChannelType.meetingNote ||
               ChannelType.voice => const [
                 Expanded(child: _UnsupportedChannel()),
               ],
@@ -294,13 +329,26 @@ class ChannelView extends StatelessWidget {
       ..showSnackBar(SnackBar(content: Text(message)));
   }
 
+  /// 채널 설정을 연다. 설정에서 채널을 지웠으면 이 화면도 닫는다.
+  ///
+  /// 소켓 `channel:deleted` 로도 닫히지만, 소켓이 끊겨 있어도 닫히게 결과를 본다.
+  Future<void> _openSettings(BuildContext context) async {
+    final deleted = await context.push<bool>(
+      '/chat/channel/$channelId/settings',
+    );
+    if (deleted == true && context.mounted) _close(context, '채널을 삭제했어요.');
+  }
+
   /// 채널을 더 볼 수 없게 됐다. 사유를 알리고, 위에 열린 스레드·설정까지 걷어 채널
   /// 화면을 닫는다. 채널로 바로 들어와 돌아갈 곳이 없으면 홈으로 간다.
   static void _close(BuildContext context, String reason) {
+    final route = ModalRoute.of(context);
+    // 이미 닫히는 중이면(설정에서 지워 닫은 직후 소켓 이벤트가 온 경우) 아래 화면을
+    // 닫지 않는다. 이 화면이 스택에 없으면 popUntil 이 홈까지 닫는다.
+    if (route == null || !route.isActive) return;
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(SnackBar(content: Text(reason)));
-    final route = ModalRoute.of(context);
     final navigator = Navigator.of(context);
     navigator.popUntil((other) => other == route);
     if (navigator.canPop()) {
@@ -356,7 +404,7 @@ class _DmBlockedNotice extends StatelessWidget {
       state is AsyncSuccess<DmBlockData> && state.data.isBlocked;
 }
 
-/// 앱에서 아직 열 수 없는 종류(파일·계정 공유·회의록·음성)의 채널 본문.
+/// 앱에서 아직 열 수 없는 종류(음성)의 채널 본문.
 class _UnsupportedChannel extends StatelessWidget {
   const _UnsupportedChannel();
 
@@ -634,10 +682,16 @@ class _MessageListState extends State<_MessageList> {
         ).toString(),
       ),
       onLongPress: () => _showMessageActions(context, message),
+      onAuthorTap: UserProfileSheet.opener(
+        context,
+        message.personId,
+        currentChannelId: context.read<ChannelMessageBloc>().channelId,
+      ),
       onReactionTap: (emoji) => context.read<ChannelMessageBloc>().add(
         ChannelMessageEvent.reactionToggled(message.id, emoji),
       ),
       onAttachmentTap: (index) => _openAttachment(context, message, index),
+      onEmbedTap: _openEmbed,
       imageBuilder: (index, attachment) => AttachmentImagePreview(
         key: ValueKey('${message.id}/$index'),
         repository: context.read<MessageRepository>(),
@@ -680,6 +734,11 @@ class _MessageListState extends State<_MessageList> {
     final channelId = rowContext.read<ChannelMessageBloc>().channelId;
     final failure = await _attachmentOpener.open(channelId, message.id, index);
     // 줄이 스크롤 밖으로 나가 사라져도 안내는 목록 화면 기준으로 띄운다.
+    if (failure != null && mounted) ChannelView._notify(context, failure);
+  }
+
+  Future<void> _openEmbed(ChatEmbed embed) async {
+    final failure = await openEmbedLink(embed, widget.openUrl);
     if (failure != null && mounted) ChannelView._notify(context, failure);
   }
 
@@ -1040,9 +1099,15 @@ class _EditMessageSheetState extends State<_EditMessageSheet> {
 
 /// 입력창. 고른 파일은 위에 모아 두었다가 글과 함께 한 메시지로 보낸다. 보내면 비운다.
 class _MessageComposer extends StatefulWidget {
-  const _MessageComposer({required this.pickFiles});
+  const _MessageComposer({
+    required this.pickFiles,
+    required this.showsCommands,
+  });
 
   final UploadFilesPicker pickFiles;
+
+  /// 슬래시 커맨드 추천을 보일지. DM 에는 프로젝트가 없어 커맨드를 쓸 수 없다.
+  final bool showsCommands;
 
   @override
   State<_MessageComposer> createState() => _MessageComposerState();
@@ -1154,6 +1219,8 @@ class _MessageComposerState extends State<_MessageComposer> {
             files: _files,
             onRemove: (index) => setState(() => _files.removeAt(index)),
           ),
+        if (widget.showsCommands)
+          SlashCommandSuggestions(controller: _controller),
         CoworkMessageComposer(
           hintText: '메시지를 입력하세요',
           controller: _controller,

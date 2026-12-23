@@ -234,4 +234,108 @@ void main() {
     expect(terms.where((t) => t == '5'), hasLength(1));
     expect(terms, isNot(contains('0')), reason: '가장 오래된 것부터 버린다');
   });
+
+  group('프로젝트 범위', () {
+    late SearchBloc projectBloc;
+
+    setUp(
+      () =>
+          projectBloc = SearchBloc(repository, recent, teamId: 3, projectId: 7),
+    );
+    tearDown(() => projectBloc.close());
+
+    test('메시지만 그 프로젝트에서 찾고 채널·사람은 묻지 않는다', () async {
+      projectBloc.add(const SearchRequested('배포'));
+      await _settle();
+
+      expect(repository.projectMessages.keys, ['7|배포|null']);
+      expect(repository.messages, isEmpty);
+      expect(repository.channels, isEmpty);
+      expect(repository.people, isEmpty);
+      expect(
+        projectBloc.state.channels,
+        isA<AsyncInitial<List<SearchChannelResult>>>(),
+      );
+      expect(
+        projectBloc.state.people,
+        isA<AsyncInitial<List<SearchPersonResult>>>(),
+      );
+      expect(
+        projectBloc.state.messages,
+        isA<AsyncLoading<SearchMessagePage>>(),
+      );
+      expect(projectBloc.sections, [SearchSection.messages]);
+
+      repository.projectMessages['7|배포|null']!.complete(
+        SearchMessagePage(messages: [messageWithId('p-1')], nextCursor: 'c1'),
+      );
+      await _settle();
+
+      final page =
+          (projectBloc.state.messages as AsyncSuccess<SearchMessagePage>).data;
+      expect([for (final m in page.messages) m.id], ['p-1']);
+    });
+
+    test('다음 페이지도 같은 프로젝트에서 커서로 받는다', () async {
+      projectBloc.add(const SearchRequested('배포'));
+      await _settle();
+      repository.projectMessages['7|배포|null']!.complete(
+        SearchMessagePage(messages: [messageWithId('p-1')], nextCursor: 'c1'),
+      );
+      await _settle();
+
+      projectBloc.add(const SearchMoreMessagesRequested());
+      await _settle();
+      repository.projectMessages['7|배포|c1']!.complete(
+        SearchMessagePage(messages: [messageWithId('p-2')], nextCursor: null),
+      );
+      await _settle();
+
+      final page =
+          (projectBloc.state.messages as AsyncSuccess<SearchMessagePage>).data;
+      expect([for (final m in page.messages) m.id], ['p-1', 'p-2']);
+      expect(repository.messages, isEmpty, reason: '팀 전체 검색으로 새지 않는다');
+    });
+
+    test('프로젝트 멤버가 아니라 실패하면 메시지 섹션만 실패로 두고 다시 시도할 수 있다', () async {
+      projectBloc.add(const SearchRequested('배포'));
+      await _settle();
+      repository.projectMessages['7|배포|null']!.completeError(
+        DioException(
+          requestOptions: RequestOptions(),
+          response: Response(requestOptions: RequestOptions(), statusCode: 403),
+        ),
+      );
+      await _settle();
+
+      expect(
+        projectBloc.state.messages,
+        isA<AsyncFailure<SearchMessagePage>>(),
+      );
+      expect(
+        (projectBloc.state.messages as AsyncFailure).message,
+        contains('403'),
+      );
+
+      // 범위 밖 섹션의 다시 시도는 무시한다.
+      final before = projectBloc.state;
+      projectBloc.add(const SearchSectionRetried(SearchSection.people));
+      await _settle();
+      expect(projectBloc.state, before);
+
+      repository.projectMessages.remove('7|배포|null');
+      projectBloc.add(const SearchSectionRetried(SearchSection.messages));
+      await _settle();
+      repository.projectMessages['7|배포|null']!.complete(
+        const SearchMessagePage(messages: [], nextCursor: null),
+      );
+      await _settle();
+
+      expect(
+        projectBloc.state.messages,
+        isA<AsyncSuccess<SearchMessagePage>>(),
+      );
+      expect(repository.people, isEmpty);
+    });
+  });
 }

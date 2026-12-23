@@ -16,7 +16,7 @@ import '../model/responses/user_response.dart';
 import '../profile_store.dart';
 
 /// `/users/me` 를 다루는 저장소. 내 프로필 조회·수정과 프로필 사진을 맡고, 다른
-/// 사용자의 표시 이름 조회(`/users/batch`)도 맡는다.
+/// 사용자의 표시 이름 조회(`/users/batch`)와 프로필 조회(`/users/{id}`)도 맡는다.
 ///
 /// 조회·수정·상태 변경이 모두 같은 사용자 표현을 돌려주므로 [UserResponse] 하나로
 /// 받는다. 프로필 화면과 편집 화면이 같은 응답에서 서로 다른 필드를 쓰기 때문에,
@@ -51,6 +51,12 @@ class ProfileRepository {
     if (id == null) throw StateError('내 계정 id 를 알 수 없다');
     return id;
   }
+
+  /// [userId] 사용자의 프로필. 다른 사람 프로필 시트에 쓴다.
+  ///
+  /// 내 프로필 캐시([ProfileStore])는 건드리지 않는다. 남의 정보로 덮으면 안 된다.
+  Future<UserResponse> fetchUser(int userId) =>
+      _get(_dio.get<String>('/users/$userId'));
 
   /// [userIds] 사용자의 표시 이름. 서버 상한([_batchSize])에 맞춰 나눠 읽는다.
   Future<List<UserDisplayNameResponse>> fetchDisplayNames(

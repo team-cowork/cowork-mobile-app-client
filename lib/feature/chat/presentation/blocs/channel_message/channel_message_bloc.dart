@@ -17,17 +17,20 @@ import '../../../../channel/data/repositories/channel_repository.dart';
 import '../../../../channel/domain/enums/channel_type.dart';
 import '../../../../profile/data/repositories/profile_repository.dart';
 import '../../../data/model/chat_message_mapping.dart';
+import '../../../data/model/message_embed_updates.dart';
 import '../../../data/model/message_socket_event.dart';
 import '../../../data/model/message_type.dart';
 import '../../../data/model/requests/edit_message_request.dart';
 import '../../../data/model/requests/message_attachment_request.dart';
 import '../../../data/model/requests/send_message_request.dart';
+import '../../../data/model/requests/slash_command_request.dart';
 import '../../../data/model/responses/attachment_response.dart';
 import '../../../data/model/responses/message_response.dart';
 import '../../../data/repositories/chat_file_repository.dart';
 import '../../../data/repositories/message_repository.dart';
 import '../../../domain/chat_message.dart';
 import '../../../domain/chat_upload.dart';
+import '../../../domain/slash_command.dart';
 
 part 'channel_message_event.dart';
 part 'channel_message_state.dart';
@@ -157,6 +160,9 @@ class ChannelMessageBloc
   /// 메시지를 읽는 동안(처음 불러오기, 이후 메시지 읽기) 온 소켓 이벤트. 목록을 받은
   /// 뒤 순서대로 반영한다. 읽는 사이 저장된 메시지를 응답과 소켓 양쪽에서 놓치지 않는다.
   final _pending = <MessageSocketEvent>[];
+
+  /// 이전 메시지 읽기·다시 맞추기처럼 [_pending] 에 쌓지 않고 읽는 동안 온 미리보기 갱신.
+  final _embedUpdates = MessageEmbedUpdates();
 
   int? _myId;
   bool _hasOlder = false;
@@ -311,11 +317,14 @@ class ChannelMessageBloc
     _emit(emit);
     final generation = _generation;
     try {
-      final older = await _messageRepository.fetchMessages(
-        channelId,
-        before: oldest.id,
-      );
-      await _fetchAuthors(older);
+      final older = await _embedUpdates.load(() async {
+        final older = await _messageRepository.fetchMessages(
+          channelId,
+          before: oldest.id,
+        );
+        await _fetchAuthors(older);
+        return older;
+      });
       if (generation != _generation) return;
       final known = {for (final message in _messages) message.id};
       _messages.insertAll(0, [
@@ -430,7 +439,17 @@ class ChannelMessageBloc
 
     try {
       final text = event.text.trim();
-      if (_header == null) return;
+      final header = _header;
+      if (header == null) return;
+      // DM 은 프로젝트가 없어 커맨드를 쓸 수 없으므로 글 그대로 보낸다.
+      if (header.teamId != null) {
+        if (issueCommandOf(text) case final issue?) {
+          if (await _runIssueCommand(issue, header.projectId, event, emit)) {
+            accept();
+          }
+          return;
+        }
+      }
       if (event.files.isNotEmpty) {
         await _sendFiles(text, event.files, emit, onAccepted: accept);
         return;
@@ -442,6 +461,47 @@ class ChannelMessageBloc
         accepted.complete(false);
       }
     }
+  }
+
+  /// `/issue` 커맨드를 보낸다. 서버가 받으면 true 다. 결과는 채널 메시지로 온다.
+  ///
+  /// 파일이 있으면 보내지 않는다. 커맨드에는 파일을 실을 수 없어, 보내면 파일을 잃거나
+  /// 일반 메시지로 바뀐다(웹 cowork-web-client#112). false 로 끝내 입력창이 글과 파일을
+  /// 되돌리게 하고, 파일을 뺄지 고르게 한다.
+  Future<bool> _runIssueCommand(
+    IssueCommandInput issue,
+    int? projectId,
+    ChannelMessageSent event,
+    Emitter<ChannelMessageState> emit,
+  ) async {
+    bool reject(String reason) {
+      _emit(emit, error: reason);
+      return false;
+    }
+
+    if (event.files.isNotEmpty) {
+      return reject('커맨드는 파일과 함께 보낼 수 없어요. 파일을 빼고 보내 주세요.');
+    }
+    if (projectId == null) {
+      return reject('/issue 는 프로젝트에 속한 채널에서만 쓸 수 있어요.');
+    }
+    if (issue.title.isEmpty) return reject('/issue 뒤에 이슈 제목을 적어 주세요.');
+    try {
+      await _messageRepository.runSlashCommand(
+        channelId,
+        SlashCommandRequest.githubIssue(
+          projectId: projectId,
+          title: issue.title,
+          body: issue.body,
+        ),
+      );
+    } catch (e, s) {
+      Logger.e('슬래시 커맨드 실패', tag: 'Chat', error: e, stackTrace: s);
+      _emit(emit, error: _reasonOf('GitHub 이슈 생성을 요청하지 못했어요.', e));
+      return false;
+    }
+    _emit(emit, error: 'GitHub 이슈 생성을 요청했어요. 결과는 채널 메시지로 알려 드려요.');
+    return true;
   }
 
   /// [text] 를 보낸다. 대화에 올리면 [onAccepted] 를 부른다.
@@ -809,6 +869,9 @@ class ChannelMessageBloc
     Emitter<ChannelMessageState> emit,
   ) {
     if (_closedReason != null) return;
+    if (event.event case final MessageEmbedsUpdated update) {
+      _embedUpdates.record(update);
+    }
     if (_header == null || _loadingNewer) {
       _pending.add(event.event);
       return;
@@ -950,6 +1013,11 @@ class ChannelMessageBloc
         if (index == -1) return false;
         _messages[index] = _messages[index].copyWith(content: content);
         return true;
+      case MessageEmbedsUpdated(:final messageId, :final embeds):
+        final index = _messages.indexWhere((other) => other.id == messageId);
+        if (index == -1) return false;
+        _messages[index] = _messages[index].copyWith(embeds: embeds);
+        return true;
       case MessageDeleted(:final messageId):
         final before = _messages.length;
         _messages.removeWhere((other) => other.id == messageId);
@@ -1008,8 +1076,11 @@ class ChannelMessageBloc
   /// 오래된 메시지는 이어지는 경우에만 남긴다. 읽는 사이 소켓으로 온 더 최근 메시지와
   /// 저장 확인이 안 된 보낸 메시지는 그 뒤에 둔다.
   Future<void> _syncLatest() async {
-    final page = await _messageRepository.fetchMessages(channelId);
-    await _fetchAuthors(page);
+    final page = await _embedUpdates.load(() async {
+      final page = await _messageRepository.fetchMessages(channelId);
+      await _fetchAuthors(page);
+      return page;
+    });
     _resyncSkipped = false;
 
     final fetchedIds = {for (final message in page) message.id};
@@ -1108,8 +1179,9 @@ class ChannelMessageBloc
   }
 
   /// 채널 화면이 이 채널의 메시지를 보여 주는지. 채널을 아직 못 읽었으면 false.
+  /// 파일 공유 채널은 메시지 대신 거기 붙은 파일을 보여 주므로 본 것으로 친다.
   bool get _showsMessages => switch (_header?.type) {
-    ChannelType.chat || ChannelType.webhook => true,
+    ChannelType.chat || ChannelType.webhook || ChannelType.file => true,
     _ => false,
   };
 

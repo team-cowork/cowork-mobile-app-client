@@ -11,7 +11,8 @@ import '../model/search_result_mapping.dart';
 /// 팀 안 검색 저장소.
 ///
 /// 채널·메시지·사람이 각각 channel·chat·user 서비스에 있어 게이트웨이 prefix 가
-/// 다른 dio 셋을 쓴다. 세 검색 모두 [teamId] 팀 안으로 범위가 묶인다.
+/// 다른 dio 셋을 쓴다. 세 검색 모두 팀 안으로 범위가 묶인다. 메시지는
+/// [searchProjectMessages] 로 한 프로젝트 안으로 더 좁힐 수 있다.
 class SearchRepository {
   SearchRepository(AuthRepository auth)
     : this.withDio(
@@ -92,6 +93,30 @@ class SearchRepository {
               '/chat/search/messages',
               queryParameters: {
                 'teamId': teamId,
+                'q': query,
+                'limit': messagePageSize,
+                'before': ?before,
+              },
+            )).data ??
+            '',
+      ),
+    ),
+  );
+
+  /// [projectId] 프로젝트에서 내가 볼 수 있는 채널의 메시지를 최신순으로.
+  ///
+  /// 응답과 페이지 넘김은 [searchMessages] 와 같다. 프로젝트 멤버가 아니면 서버가
+  /// 403 을 준다.
+  Future<SearchMessagePage> searchProjectMessages({
+    required int projectId,
+    required String query,
+    String? before,
+  }) async => searchMessagePageOf(
+    SearchMessagesResponse.fromJson(
+      unwrapPayload(
+        (await _chat.get<String>(
+              '/chat/projects/$projectId/messages/search',
+              queryParameters: {
                 'q': query,
                 'limit': messagePageSize,
                 'before': ?before,

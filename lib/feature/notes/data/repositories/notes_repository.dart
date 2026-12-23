@@ -51,19 +51,28 @@ class NotesRepository {
   final TeamRepository _teams;
   final ChannelRepository _channels;
 
-  /// 내 팀 회의록 채널의 회의록을 최신순으로 모아 온다.
+  /// 회의록을 최신순으로 준다. [channelId] 가 없으면 내 팀 회의록 채널의 회의록을
+  /// 모두 모은다.
   ///
   /// 일반 채널에 물어도 서버는 빈 목록을 주므로, 요청을 아끼려고 회의록 채널만 읽는다.
-  Future<List<Note>> fetchNotes() async {
-    final ids = [
-      for (final channel in await fetchNoteChannels())
-        if (int.tryParse(channel.id) case final int id) id,
-    ];
-
-    // 목록에는 못 읽는 채널도 섞여 있다.
-    final pages = (await Future.wait(ids.map(_notesOf))).nonNulls;
-    final notes = pages.expand((page) => page).toList()
-      ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+  ///
+  /// [channelId] 를 주면 그 채널의 회의록만 읽는다(채널 화면). 이때는 팀·채널을 훑지
+  /// 않고, 못 읽는 채널(403·404)도 건너뛰지 않고 그대로 던진다. 채널 하나만 보여 주는
+  /// 화면에서 빈 목록으로 바꾸면 실패가 `회의록 없음`으로 보이기 때문이다.
+  Future<List<Note>> fetchNotes({int? channelId}) async {
+    final List<MeetingNoteResponse> notes;
+    if (channelId != null) {
+      notes = await _notesIn(channelId);
+    } else {
+      final ids = [
+        for (final channel in await fetchNoteChannels())
+          if (int.tryParse(channel.id) case final int id) id,
+      ];
+      // 목록에는 못 읽는 채널도 섞여 있다.
+      final pages = (await Future.wait(ids.map(_notesOf))).nonNulls;
+      notes = pages.expand((page) => page).toList();
+    }
+    notes.sort((a, b) => b.createdAt.compareTo(a.createdAt));
 
     final authors = await _usersOf({for (final note in notes) note.createdBy});
     return [for (final note in notes) note.toNote(_authorOf(note, authors))];
@@ -146,11 +155,14 @@ class NotesRepository {
   }
 
   /// 채널 하나의 회의록. 못 읽는 채널(비공개 등)이나 사라진 채널은 null 로 빠진다.
-  Future<List<MeetingNoteResponse>?> _notesOf(int channelId) => _unlessGone(
-    () async => (await _list(
-      '/channels/$channelId/meeting-notes',
-    )).map(MeetingNoteResponse.fromJson).toList(),
-  );
+  Future<List<MeetingNoteResponse>?> _notesOf(int channelId) =>
+      _unlessGone(() => _notesIn(channelId));
+
+  /// 채널 하나의 회의록. 실패는 그대로 던진다.
+  Future<List<MeetingNoteResponse>> _notesIn(int channelId) async =>
+      (await _list(
+        '/channels/$channelId/meeting-notes',
+      )).map(MeetingNoteResponse.fromJson).toList();
 
   /// [read] 가 403·404 로 실패하면 null 을 준다. 그 밖의 실패는 그대로 던진다.
   ///
