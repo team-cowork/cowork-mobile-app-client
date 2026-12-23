@@ -669,6 +669,41 @@ void main() {
       );
     });
 
+    test('공백뿐인 이름으로는 바꾸지 않는다', () async {
+      final gateway = _gateway();
+      final bloc = await _loaded(gateway, FakeChatSocket());
+      addTearDown(bloc.close);
+
+      bloc.add(const ThreadEvent.renamed('   '));
+      await pumpEventQueue();
+
+      expect(gateway.calls, isEmpty);
+      expect(_data(bloc).name, isNull);
+    });
+
+    test('확정된 스레드는 이름을 거듭 바꿀 수 있다', () async {
+      final gateway = _gateway()..threads = [thread()];
+      final bloc = await _loaded(gateway, FakeChatSocket());
+      addTearDown(bloc.close);
+      expect(_data(bloc).name, '배포 논의');
+
+      bloc.add(const ThreadEvent.renamed('첫 이름'));
+      await pumpEventQueue();
+      expect(_data(bloc).name, '첫 이름');
+      bloc.add(const ThreadEvent.renamed('두 번째 이름'));
+      await pumpEventQueue();
+
+      expect(_data(bloc).name, '두 번째 이름');
+      expect(
+        gateway.calls.where((c) => c == 'PATCH /channel/channels/10/threads/5'),
+        hasLength(2),
+      );
+      expect(
+        gateway.calls,
+        isNot(contains('POST /channel/channels/10/threads')),
+      );
+    });
+
     test('스레드를 읽지 못한 채 열었으면 이름을 바꿀 때 다시 읽어 있는 스레드를 바꾼다', () async {
       final gateway = _gateway()..threads = [thread()];
       gateway.failingOnce.add('GET /channel/channels/10/threads');
