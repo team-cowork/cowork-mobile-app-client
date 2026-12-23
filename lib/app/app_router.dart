@@ -13,9 +13,12 @@ import '../feature/chat/presentation/views/channel_view.dart';
 import '../feature/chat/presentation/views/dm_list_view.dart';
 import '../feature/chat/presentation/views/pinned_messages_view.dart';
 import '../feature/chat/presentation/views/thread_view.dart';
+import '../feature/issues/data/model/responses/project_response.dart';
 import '../feature/issues/domain/issue_detail_args.dart';
 import '../feature/issues/domain/issue_target.dart';
+import '../feature/issues/presentation/views/github_projects_view.dart';
 import '../feature/issues/presentation/views/issue_detail_view.dart';
+import '../feature/issues/presentation/views/project_github_repos_view.dart';
 import '../feature/notes/domain/note.dart';
 import '../feature/notes/domain/note_draft.dart';
 import '../feature/notes/domain/note_template.dart';
@@ -31,6 +34,7 @@ import '../feature/pulls/presentation/views/pulls_view.dart';
 import '../feature/search/presentation/views/search_view.dart';
 import '../feature/setting/presentation/views/settings_view.dart';
 import '../feature/team/data/pending_invite.dart';
+import '../feature/team/presentation/views/team_github_view.dart';
 import '../feature/team/presentation/views/team_invite_view.dart';
 import '../feature/team/presentation/views/team_role_detail_view.dart';
 import '../feature/team/presentation/views/team_roles_view.dart';
@@ -194,6 +198,16 @@ final GoRouter appRouter = GoRouter(
       builder: (context, state) =>
           IssueDetailView(args: state.extra! as IssueDetailArgs),
     ),
+    // 이슈 탭 `저장소 관리`. 프로젝트를 고르면 그 프로젝트의 저장소 화면으로 간다.
+    GoRoute(
+      path: '/issues/repos',
+      builder: (context, state) => const GithubProjectsView(),
+    ),
+    GoRoute(
+      path: '/issues/repos/project',
+      builder: (context, state) =>
+          ProjectGithubReposView(project: state.extra! as ProjectResponse),
+    ),
     // 이슈 화면의 PR 버튼. extra 는 이슈 화면이 고른 저장소다.
     GoRoute(
       path: '/pulls',
@@ -221,6 +235,13 @@ final GoRouter appRouter = GoRouter(
       redirect: (context, state) => _teamIdPathOf(state) == null ? '/' : null,
       builder: (context, state) =>
           TeamInviteView(teamId: _teamIdPathOf(state)!),
+    ),
+    // 팀 설정 `GitHub`. id 가 숫자가 아니면 홈으로 보낸다.
+    GoRoute(
+      path: '/teams/:teamId/github',
+      redirect: (context, state) => _teamIdPathOf(state) == null ? '/' : null,
+      builder: (context, state) =>
+          TeamGithubView(teamId: _teamIdPathOf(state)!),
     ),
     // 팀 메뉴 `순서 편집`. extra 는 홈에 보이던 채널 그룹이다. 편집한 그룹으로 닫힌다.
     GoRoute(

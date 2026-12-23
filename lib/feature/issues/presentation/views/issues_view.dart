@@ -78,6 +78,12 @@ class _IssuesViewState extends State<IssuesView> {
               children: [
                 IssuesHeader(
                   projectLabel: target?.label ?? '연결된 저장소 없음',
+                  // 저장소를 연결·해제했을 수 있어 돌아오면 대상을 다시 읽는다.
+                  onReposTap: () async {
+                    final bloc = context.read<IssuesBloc>();
+                    await context.push('/issues/repos');
+                    if (!bloc.isClosed) bloc.add(const IssuesEvent.requested());
+                  },
                   onPullsTap: target == null
                       ? null
                       : () => context.push('/pulls', extra: target),
@@ -90,7 +96,8 @@ class _IssuesViewState extends State<IssuesView> {
                         child: CoworkEmptyState(
                           icon: Icons.link_off,
                           title: '연결된 저장소가 없어요',
-                          description: '프로젝트에 GitHub 저장소를 연결하면 이슈를 볼 수 있어요.',
+                          description:
+                              '오른쪽 위 설정에서 프로젝트에 GitHub 저장소를 연결하면 이슈를 볼 수 있어요.',
                         ),
                       ),
                     ),
