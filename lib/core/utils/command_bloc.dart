@@ -18,9 +18,13 @@ import 'logger.dart';
 /// 공식 문서와 달리 액션은 `Result<T>` 대신 예외를 던진다. 저장소들이 모두 예외로
 /// 실패를 알리기 때문이다.
 class CommandBloc<A, T> extends Bloc<CommandEvent<A>, AsyncState<T>> {
-  CommandBloc(this._action, {String tag = 'Command'})
-    : _tag = tag,
-      super(AsyncInitial<T>()) {
+  CommandBloc(
+    this._action, {
+    String tag = 'Command',
+    String? Function(Object error) messageOf = failureMessageOf,
+  }) : _tag = tag,
+       _messageOf = messageOf,
+       super(AsyncInitial<T>()) {
     on<CommandRun<A>>(_onRun);
   }
 
@@ -28,6 +32,9 @@ class CommandBloc<A, T> extends Bloc<CommandEvent<A>, AsyncState<T>> {
 
   /// 실패 로그에 붙일 태그.
   final String _tag;
+
+  /// 실패를 사용자 문구로 바꾼다. 기본은 [failureMessageOf] 다. null 이면 화면 기본 문구.
+  final String? Function(Object error) _messageOf;
 
   Future<void> _onRun(CommandRun<A> event, Emitter<AsyncState<T>> emit) async {
     // 버튼은 실행 중에 잠기지만, 잠기기 전 프레임의 연타까지 여기서 막는다.
@@ -38,7 +45,7 @@ class CommandBloc<A, T> extends Bloc<CommandEvent<A>, AsyncState<T>> {
       emit(AsyncState.success(await _action(event.argument)));
     } catch (e, s) {
       Logger.e('요청 실패', tag: _tag, error: e, stackTrace: s);
-      emit(AsyncState.failure(failureMessageOf(e)));
+      emit(AsyncState.failure(_messageOf(e)));
     }
   }
 }

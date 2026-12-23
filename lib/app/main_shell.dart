@@ -1,9 +1,13 @@
+import 'dart:async';
+
 import 'package:cowork_design_system/design_system.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../feature/channel/presentation/views/chat_view.dart';
 import '../feature/issues/presentation/views/issues_view.dart';
 import '../feature/notes/presentation/views/notes_view.dart';
+import '../feature/team/data/pending_invite.dart';
 import '../feature/profile/presentation/views/my_profile_view.dart';
 import '../shared/widgets/base_scaffold.dart';
 
@@ -24,6 +28,24 @@ class _MainShellState extends State<MainShell> {
 
   int _index = 0;
   final Set<int> _visited = {0};
+
+  /// 초대 링크는 채널 탭이 참여 시트를 띄우고 참여한 팀을 연다. 다른 탭에 있으면
+  /// 참여한 팀이 안 보이므로 채널 탭으로 옮긴다.
+  late final StreamSubscription<void> _inviteReceived;
+
+  @override
+  void initState() {
+    super.initState();
+    _inviteReceived = context.read<PendingInvite>().received.listen(
+      (_) => setState(() => _index = 0),
+    );
+  }
+
+  @override
+  void dispose() {
+    _inviteReceived.cancel();
+    super.dispose();
+  }
 
   Widget _tabView(int index) {
     if (!_visited.contains(index)) return const SizedBox.shrink();

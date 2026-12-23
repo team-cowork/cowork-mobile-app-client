@@ -48,7 +48,10 @@ class FakeMessageGateway implements HttpClientAdapter {
     'muted_until': null,
   };
 
-  /// 채널 10 의 스레드. `POST`·`PATCH /channels/10/threads` 가 바꾼다.
+  /// 채널 10 의 확정된 스레드. `PATCH /channels/10/threads` 가 바꾼다.
+  ///
+  /// 서버처럼 `POST` 로 만든 스레드는 확정 전(`PENDING`)이라 여기에 넣지 않는다.
+  /// 확정된 것처럼 보려면 테스트가 직접 넣는다.
   List<Map<String, dynamic>> threads = [];
 
   /// `GET /teams/1/members` 로 읽는 팀 멤버와 역할.
@@ -70,6 +73,9 @@ class FakeMessageGateway implements HttpClientAdapter {
     },
     {'userId': 3, 'role': 'MEMBER', 'roles': <Map<String, dynamic>>[]},
   ];
+
+  /// 계정 1 이 차단한 사용자 id. 차단·해제 요청이 바꾼다.
+  final blockedIds = <int>{};
 
   /// 사용자 id 별 닉네임. 이름(`users`)이 비어 있을 때 쓴다.
   final nicknames = <int, String>{};
@@ -141,7 +147,15 @@ class FakeMessageGateway implements HttpClientAdapter {
       return _json({'message': message}, status);
     }
 
+    if (path.startsWith('/chat/chat/block/')) {
+      final id = int.parse(path.split('/').last);
+      if (options.method == 'POST') blockedIds.add(id);
+      if (options.method == 'DELETE') blockedIds.remove(id);
+      return ResponseBody.fromString('', 204);
+    }
+
     return switch (call) {
+      'GET /chat/chat/block' => _ok(blockedIds.toList()),
       'GET /channel/channels/10' => _ok(channel),
       'PATCH /channel/channels/10' => _ok(channel..addAll(bodies[call]!)),
       'GET /preference/preferences/account/1/channels/10/notification' => _ok(
@@ -153,9 +167,13 @@ class FakeMessageGateway implements HttpClientAdapter {
       'GET /channel/channels/10/threads' => _ok({
         'content': _threadPage(uri.queryParameters),
       }),
-      'POST /channel/channels/10/threads' => _ok(
-        _addThread({...bodies[call]!, 'id': 5, 'channelId': 10}),
-      ),
+      'POST /channel/channels/10/threads' => _ok({
+        ...bodies[call]!,
+        'id': 5,
+        'channelId': 10,
+        'isArchived': false,
+        'status': 'PENDING',
+      }),
       'PATCH /channel/channels/10/threads/5' => _ok(
         threads.single..addAll(bodies[call]!),
       ),
@@ -165,6 +183,7 @@ class FakeMessageGateway implements HttpClientAdapter {
       ]),
       'GET /chat/chat/channels/10/messages' => await _list(uri.queryParameters),
       'POST /chat/chat/channels/10/messages' => _ok({'queued': true}),
+      'POST /chat/chat/channels/10/slash-commands' => _ok({'queued': true}),
       'GET /chat/chat/channels/10/pins' => _ok(pins),
       'POST /chat/chat/channels/10/files/presigned-url' => _ok(
         _presign(bodies[call]!),
@@ -193,6 +212,11 @@ class FakeMessageGateway implements HttpClientAdapter {
                 'nickname': nickname,
             },
         ],
+      }),
+      // 다른 사람 프로필(`GET /users/{id}`). 이름만 싣는다.
+      _ when path.startsWith('/user/users/') => _ok({
+        'id': int.parse(path.split('/').last),
+        'name': users[int.parse(path.split('/').last)] ?? '',
       }),
       _ => ResponseBody.fromString('', 204),
     };
@@ -226,11 +250,6 @@ class FakeMessageGateway implements HttpClientAdapter {
     final size = int.tryParse(query['size'] ?? '') ?? threads.length;
     final page = int.tryParse(query['page'] ?? '') ?? 0;
     return threads.skip(page * size).take(size).toList();
-  }
-
-  Map<String, dynamic> _addThread(Map<String, dynamic> thread) {
-    threads = [...threads, thread];
-    return thread;
   }
 
   /// 서버처럼 `before`, `after`, `around` 커서 중 하나로 최신순 한 페이지를 준다.

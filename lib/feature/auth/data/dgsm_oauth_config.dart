@@ -15,7 +15,8 @@ abstract final class DgsmOAuthConfig {
   );
 
   /// [redirectUri] 의 scheme. flutter_web_auth_2 가 콜백을 가로챌 때 쓴다.
-  /// AndroidManifest 의 `CallbackActivity` intent-filter scheme 과 같아야 한다.
+  /// AndroidManifest 의 `CallbackActivity` intent-filter scheme·host 와 같아야 한다.
+  /// 같은 scheme 의 `invite` host 는 초대 링크라 콜백에 쓰지 않는다.
   static String get callbackUrlScheme => Uri.parse(redirectUri).scheme;
 
   /// Cowork API 게이트웨이. 토큰 발급/갱신/로그아웃은 전부 여기로 간다.

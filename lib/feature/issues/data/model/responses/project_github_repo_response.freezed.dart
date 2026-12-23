@@ -15,7 +15,8 @@ T _$identity<T>(T value) => value;
 /// @nodoc
 mixin _$ProjectGithubRepoResponse {
 
- int get id; String get githubRepoUrl;
+ int get id; String get githubRepoUrl;/// GitHub 알림을 받을 채널. 정하지 않았으면 null.
+ int? get githubWebhookChannelId;
 /// Create a copy of ProjectGithubRepoResponse
 /// with the given fields replaced by the non-null parameter values.
 @JsonKey(includeFromJson: false, includeToJson: false)
@@ -28,16 +29,16 @@ $ProjectGithubRepoResponseCopyWith<ProjectGithubRepoResponse> get copyWith => _$
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is ProjectGithubRepoResponse&&(identical(other.id, id) || other.id == id)&&(identical(other.githubRepoUrl, githubRepoUrl) || other.githubRepoUrl == githubRepoUrl));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is ProjectGithubRepoResponse&&(identical(other.id, id) || other.id == id)&&(identical(other.githubRepoUrl, githubRepoUrl) || other.githubRepoUrl == githubRepoUrl)&&(identical(other.githubWebhookChannelId, githubWebhookChannelId) || other.githubWebhookChannelId == githubWebhookChannelId));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hash(runtimeType,id,githubRepoUrl);
+int get hashCode => Object.hash(runtimeType,id,githubRepoUrl,githubWebhookChannelId);
 
 @override
 String toString() {
-  return 'ProjectGithubRepoResponse(id: $id, githubRepoUrl: $githubRepoUrl)';
+  return 'ProjectGithubRepoResponse(id: $id, githubRepoUrl: $githubRepoUrl, githubWebhookChannelId: $githubWebhookChannelId)';
 }
 
 
@@ -48,7 +49,7 @@ abstract mixin class $ProjectGithubRepoResponseCopyWith<$Res>  {
   factory $ProjectGithubRepoResponseCopyWith(ProjectGithubRepoResponse value, $Res Function(ProjectGithubRepoResponse) _then) = _$ProjectGithubRepoResponseCopyWithImpl;
 @useResult
 $Res call({
- int id, String githubRepoUrl
+ int id, String githubRepoUrl, int? githubWebhookChannelId
 });
 
 
@@ -65,11 +66,12 @@ class _$ProjectGithubRepoResponseCopyWithImpl<$Res>
 
 /// Create a copy of ProjectGithubRepoResponse
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? id = null,Object? githubRepoUrl = null,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? id = null,Object? githubRepoUrl = null,Object? githubWebhookChannelId = freezed,}) {
   return _then(_self.copyWith(
 id: null == id ? _self.id : id // ignore: cast_nullable_to_non_nullable
 as int,githubRepoUrl: null == githubRepoUrl ? _self.githubRepoUrl : githubRepoUrl // ignore: cast_nullable_to_non_nullable
-as String,
+as String,githubWebhookChannelId: freezed == githubWebhookChannelId ? _self.githubWebhookChannelId : githubWebhookChannelId // ignore: cast_nullable_to_non_nullable
+as int?,
   ));
 }
 
@@ -154,10 +156,10 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( int id,  String githubRepoUrl)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( int id,  String githubRepoUrl,  int? githubWebhookChannelId)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _ProjectGithubRepoResponse() when $default != null:
-return $default(_that.id,_that.githubRepoUrl);case _:
+return $default(_that.id,_that.githubRepoUrl,_that.githubWebhookChannelId);case _:
   return orElse();
 
 }
@@ -175,10 +177,10 @@ return $default(_that.id,_that.githubRepoUrl);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( int id,  String githubRepoUrl)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( int id,  String githubRepoUrl,  int? githubWebhookChannelId)  $default,) {final _that = this;
 switch (_that) {
 case _ProjectGithubRepoResponse():
-return $default(_that.id,_that.githubRepoUrl);case _:
+return $default(_that.id,_that.githubRepoUrl,_that.githubWebhookChannelId);case _:
   throw StateError('Unexpected subclass');
 
 }
@@ -195,10 +197,10 @@ return $default(_that.id,_that.githubRepoUrl);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( int id,  String githubRepoUrl)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( int id,  String githubRepoUrl,  int? githubWebhookChannelId)?  $default,) {final _that = this;
 switch (_that) {
 case _ProjectGithubRepoResponse() when $default != null:
-return $default(_that.id,_that.githubRepoUrl);case _:
+return $default(_that.id,_that.githubRepoUrl,_that.githubWebhookChannelId);case _:
   return null;
 
 }
@@ -210,11 +212,13 @@ return $default(_that.id,_that.githubRepoUrl);case _:
 @JsonSerializable()
 
 class _ProjectGithubRepoResponse implements ProjectGithubRepoResponse {
-  const _ProjectGithubRepoResponse({required this.id, this.githubRepoUrl = ''});
+  const _ProjectGithubRepoResponse({required this.id, this.githubRepoUrl = '', this.githubWebhookChannelId});
   factory _ProjectGithubRepoResponse.fromJson(Map<String, dynamic> json) => _$ProjectGithubRepoResponseFromJson(json);
 
 @override final  int id;
 @override@JsonKey() final  String githubRepoUrl;
+/// GitHub 알림을 받을 채널. 정하지 않았으면 null.
+@override final  int? githubWebhookChannelId;
 
 /// Create a copy of ProjectGithubRepoResponse
 /// with the given fields replaced by the non-null parameter values.
@@ -229,16 +233,16 @@ Map<String, dynamic> toJson() {
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is _ProjectGithubRepoResponse&&(identical(other.id, id) || other.id == id)&&(identical(other.githubRepoUrl, githubRepoUrl) || other.githubRepoUrl == githubRepoUrl));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is _ProjectGithubRepoResponse&&(identical(other.id, id) || other.id == id)&&(identical(other.githubRepoUrl, githubRepoUrl) || other.githubRepoUrl == githubRepoUrl)&&(identical(other.githubWebhookChannelId, githubWebhookChannelId) || other.githubWebhookChannelId == githubWebhookChannelId));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hash(runtimeType,id,githubRepoUrl);
+int get hashCode => Object.hash(runtimeType,id,githubRepoUrl,githubWebhookChannelId);
 
 @override
 String toString() {
-  return 'ProjectGithubRepoResponse(id: $id, githubRepoUrl: $githubRepoUrl)';
+  return 'ProjectGithubRepoResponse(id: $id, githubRepoUrl: $githubRepoUrl, githubWebhookChannelId: $githubWebhookChannelId)';
 }
 
 
@@ -249,7 +253,7 @@ abstract mixin class _$ProjectGithubRepoResponseCopyWith<$Res> implements $Proje
   factory _$ProjectGithubRepoResponseCopyWith(_ProjectGithubRepoResponse value, $Res Function(_ProjectGithubRepoResponse) _then) = __$ProjectGithubRepoResponseCopyWithImpl;
 @override @useResult
 $Res call({
- int id, String githubRepoUrl
+ int id, String githubRepoUrl, int? githubWebhookChannelId
 });
 
 
@@ -266,11 +270,12 @@ class __$ProjectGithubRepoResponseCopyWithImpl<$Res>
 
 /// Create a copy of ProjectGithubRepoResponse
 /// with the given fields replaced by the non-null parameter values.
-@override @pragma('vm:prefer-inline') $Res call({Object? id = null,Object? githubRepoUrl = null,}) {
+@override @pragma('vm:prefer-inline') $Res call({Object? id = null,Object? githubRepoUrl = null,Object? githubWebhookChannelId = freezed,}) {
   return _then(_ProjectGithubRepoResponse(
 id: null == id ? _self.id : id // ignore: cast_nullable_to_non_nullable
 as int,githubRepoUrl: null == githubRepoUrl ? _self.githubRepoUrl : githubRepoUrl // ignore: cast_nullable_to_non_nullable
-as String,
+as String,githubWebhookChannelId: freezed == githubWebhookChannelId ? _self.githubWebhookChannelId : githubWebhookChannelId // ignore: cast_nullable_to_non_nullable
+as int?,
   ));
 }
 

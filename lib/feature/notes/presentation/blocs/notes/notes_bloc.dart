@@ -14,12 +14,17 @@ part 'notes_state.dart';
 
 /// 회의록 화면 상태를 관리하는 Bloc.
 class NotesBloc extends Bloc<NotesEvent, NotesState> {
-  NotesBloc(this._repository) : super(const NotesState.initial()) {
+  NotesBloc(this._repository, {this.channelId})
+    : super(const NotesState.initial()) {
     on<NotesRequested>(_onLoad);
     on<NoteDeleteRequested>(_onDelete);
   }
 
   final NotesRepository _repository;
+
+  /// 이 채널의 회의록만 본다(채널 화면). null 이면 내 팀 회의록 채널을 모두 모은다
+  /// (회의록 탭).
+  final int? channelId;
 
   final _failures = StreamController<String>.broadcast();
 
@@ -53,7 +58,7 @@ class NotesBloc extends Bloc<NotesEvent, NotesState> {
     final refreshing = state is AsyncSuccess<List<Note>>;
     if (!refreshing) emit(const NotesState.loading());
     try {
-      final notes = await _repository.fetchNotes();
+      final notes = await _repository.fetchNotes(channelId: channelId);
       if (request != _latest) return;
       emit(
         NotesState.success([

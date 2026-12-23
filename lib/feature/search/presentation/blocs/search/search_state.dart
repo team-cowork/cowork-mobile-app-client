@@ -4,7 +4,8 @@ part of 'search_bloc.dart';
 ///
 /// 채널·사람·메시지는 서로 다른 서비스라 따로 실패할 수 있다. 하나가 실패해도 나머지는
 /// 보이도록 섹션마다 [AsyncState] 를 따로 든다. 검색 전(빈 검색어)이면 셋 다
-/// [AsyncInitial] 이다.
+/// [AsyncInitial] 이다. 프로젝트 범위에서는 찾지 않는 채널·사람이 검색 뒤에도
+/// [AsyncInitial] 로 남는다.
 final class SearchState extends Equatable {
   const SearchState({
     this.query = '',

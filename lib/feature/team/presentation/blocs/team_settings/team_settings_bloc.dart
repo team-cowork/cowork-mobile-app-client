@@ -135,6 +135,7 @@ class TeamSettingsBloc extends Bloc<TeamSettingsEvent, TeamSettingsState> {
   ) => settings.copyWith(
     canManage: permissions?.contains(TeamPermission.manageTeam) ?? false,
     canDelete: permissions?.contains(TeamPermission.deleteTeam) ?? false,
+    canManageRoles: permissions?.contains(TeamPermission.manageRoles) ?? false,
     permissionsFailed: permissions == null,
   );
 
