@@ -18,6 +18,21 @@ void main() {
     expect(projects.last.name, '앱');
   });
 
+  test('프로젝트가 한 페이지를 넘어도 모두 읽는다', () async {
+    final server = FakeChatServer()
+      ..projects[1] = [
+        for (var id = 1; id <= 101; id++)
+          {'id': id, 'name': '프로젝트 $id', 'position': id},
+      ];
+
+    final projects = await projectRepositoryOf(server).fetchTeamProjects(1);
+
+    expect(
+      [for (final project in projects) project.id],
+      [for (var id = 1; id <= 101; id++) id],
+    );
+  });
+
   test('프로젝트를 만들고 서버가 만든 프로젝트를 돌려준다', () async {
     final server = FakeChatServer();
 

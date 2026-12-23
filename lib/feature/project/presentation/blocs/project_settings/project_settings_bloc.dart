@@ -16,10 +16,13 @@ import '../../../domain/project_settings.dart';
 part 'project_settings_event.dart';
 part 'project_settings_state.dart';
 
+/// 따로 저장하는 설정 값.
+enum _ProjectField { name, description }
+
 /// 프로젝트 설정 화면 상태를 관리하는 Bloc.
 ///
-/// 채널 설정처럼 바꾼 값을 먼저 화면에 반영하고 서버에 보낸다. 실패하면 그 값만
-/// 이전으로 되돌리고 사유를 알린다.
+/// 바꾼 값을 먼저 화면에 반영하고 서버에 차례로 보낸다. 실패하면 그 값만 서버에 저장된
+/// 값으로 되돌리고 사유를 알린다. 그사이 같은 값을 또 바꿨으면 나중 것을 따른다.
 ///
 /// 보는 동안 프로젝트가 지워지거나(`project:deleted`) 팀에서 빠지면
 /// (`team:access:revoked`) 닫을 사유를 싣는다. 소켓 팀 방은 화면 아래에 있는 홈이
@@ -51,6 +54,15 @@ class ProjectSettingsBloc
 
   late final StreamSubscription<_ProjectSettingsAccessLost?> _socketEvents;
 
+  /// 서버에 저장된 것으로 확인된 설정. 실패하면 이 값으로 되돌린다.
+  ProjectSettings? _saved;
+
+  /// 앞선 저장이 끝나는 때. 저장을 하나씩 보내 서버에 바꾼 순서대로 닿게 한다.
+  Future<void> _saving = Future.value();
+
+  /// 값마다 마지막으로 바꾼 번호. 더 나중에 바꾼 것이 있으면 앞의 실패로 되돌리지 않는다.
+  final _latest = <_ProjectField, int>{};
+
   /// 이 화면을 닫게 하는 소켓 이벤트만 고른다. 형식이 맞지 않으면 null.
   static _ProjectSettingsAccessLost? _accessLostOf(SocketEvent event) =>
       switch (event) {
@@ -77,19 +89,17 @@ class ProjectSettingsBloc
       ];
       final names = await _fetchNames(memberIds);
 
+      final settings = ProjectSettings(
+        teamId: project.teamId,
+        name: project.name,
+        description: project.description ?? '',
+        members: [
+          for (final id in memberIds) chatAuthorOf(id, names[id] ?? ''),
+        ],
+      );
+      _saved = settings;
       emit(
-        ProjectSettingsState.success(
-          ProjectSettingsData(
-            settings: ProjectSettings(
-              teamId: project.teamId,
-              name: project.name,
-              description: project.description ?? '',
-              members: [
-                for (final id in memberIds) chatAuthorOf(id, names[id] ?? ''),
-              ],
-            ),
-          ),
-        ),
+        ProjectSettingsState.success(ProjectSettingsData(settings: settings)),
       );
     } catch (e, s) {
       Logger.e(
@@ -110,9 +120,10 @@ class ProjectSettingsBloc
     if (name.isEmpty) return Future.value();
     return _change(
       emit,
+      field: _ProjectField.name,
       failure: '프로젝트 이름을 바꾸지 못했어요.',
       apply: (settings) => settings.copyWith(name: name),
-      revert: (settings, before) => settings.copyWith(name: before.name),
+      revert: (settings, saved) => settings.copyWith(name: saved.name),
       request: () => _projectRepository.updateProject(
         projectId,
         UpdateProjectRequest(name: name),
@@ -128,10 +139,11 @@ class ProjectSettingsBloc
     final description = event.description.trim();
     return _change(
       emit,
+      field: _ProjectField.description,
       failure: '프로젝트 설명을 바꾸지 못했어요.',
       apply: (settings) => settings.copyWith(description: description),
-      revert: (settings, before) =>
-          settings.copyWith(description: before.description),
+      revert: (settings, saved) =>
+          settings.copyWith(description: saved.description),
       request: () => _projectRepository.updateProject(
         projectId,
         UpdateProjectRequest(description: description),
@@ -162,24 +174,31 @@ class ProjectSettingsBloc
     );
   }
 
-  /// [apply] 한 설정을 먼저 보이고 [request] 를 보낸다. 실패하면 [revert] 로 그 값만
-  /// 되돌리고 [failure] 를 알린다.
+  /// [apply] 한 설정을 먼저 보이고, 앞선 저장이 끝나면 [request] 를 보낸다. 실패하면
+  /// [revert] 로 그 값만 서버에 저장된 값으로 되돌리고 [failure] 를 알린다.
   Future<void> _change(
     Emitter<ProjectSettingsState> emit, {
+    required _ProjectField field,
     required String failure,
     required ProjectSettings Function(ProjectSettings settings) apply,
     required ProjectSettings Function(
       ProjectSettings settings,
-      ProjectSettings before,
+      ProjectSettings saved,
     )
     revert,
     required Future<void> Function() request,
   }) async {
-    final before = _data?.settings;
-    if (before == null) return;
-    _emit(emit, apply(before));
+    final shown = _data?.settings;
+    if (shown == null) return;
+    final change = _latest.update(field, (n) => n + 1, ifAbsent: () => 1);
+    _emit(emit, apply(shown));
+    final previous = _saving;
+    final done = Completer<void>();
+    _saving = done.future;
+    await previous;
     try {
       await request();
+      _saved = apply(_saved ?? shown);
     } catch (e, s) {
       Logger.e(
         '프로젝트 설정 변경 실패',
@@ -187,10 +206,17 @@ class ProjectSettingsBloc
         error: e,
         stackTrace: s,
       );
-      if (isClosed) return;
+      // 더 나중에 바꾼 값이 있으면 그 결과만 보인다.
+      if (isClosed || change != _latest[field]) return;
       final current = _data?.settings;
       if (current == null) return;
-      _emit(emit, revert(current, before), error: failureMessageOf(e, failure));
+      _emit(
+        emit,
+        revert(current, _saved ?? shown),
+        error: failureMessageOf(e, failure),
+      );
+    } finally {
+      done.complete();
     }
   }
 
