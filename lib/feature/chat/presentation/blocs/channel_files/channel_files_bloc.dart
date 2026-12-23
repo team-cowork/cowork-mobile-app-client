@@ -178,10 +178,11 @@ class ChannelFilesBloc extends Bloc<ChannelFilesEvent, ChannelFilesState> {
           return;
         }
         await _refreshLatest(emit);
-      case MessageDeleted(:final messageId)
-          when _files.any((file) => file.messageId == messageId):
+      case MessageDeleted(:final messageId):
+        // 목록에 없어도 기록한다. 조회 중이면 지워지기 전의 응답이 늦게 올 수 있다.
+        final shown = _files.any((file) => file.messageId == messageId);
         _removeMessage(messageId);
-        _emit(emit);
+        if (_loaded && shown) _emit(emit);
       default:
         break;
     }
@@ -219,7 +220,15 @@ class ChannelFilesBloc extends Bloc<ChannelFilesEvent, ChannelFilesState> {
         final page = await _fileRepository.fetchFiles(channelId);
         // 기다리는 사이 목록을 통째로 다시 읽었으면 그쪽이 더 새롭다.
         if (generation != _generation) continue;
-        _prepend(page.files);
+        final known = {for (final file in _files) file.fileId};
+        if (page.nextCursor != null &&
+            !page.files.any((file) => known.contains(file.fileId))) {
+          // 한 페이지가 모두 새 파일이면 보던 목록과의 사이에 빠진 파일이 있을 수 있다.
+          // 커서까지 새로 잡아 더 보기로 이어 읽게 한다.
+          _replace(page);
+        } else {
+          _prepend(page.files);
+        }
         _emit(emit);
       } while (_refreshAgain && !isClosed);
     } catch (e, s) {

@@ -224,8 +224,12 @@ void main() {
   group('소켓', () {
     test('이 채널에 첨부 메시지가 오면 첫 페이지를 다시 읽어 앞에 붙인다', () async {
       final gateway = FakeFileShareGateway(
-        files: [fileJson('m2', 'b.pdf'), fileJson('m1', 'a.pdf')],
-      )..pageSize = 1;
+        files: [
+          fileJson('m2', 'b.pdf'),
+          fileJson('m1', 'a.pdf'),
+          fileJson('m0', 'z.pdf'),
+        ],
+      )..pageSize = 2;
       final socket = FakeChatSocket();
       final bloc = await _loaded(gateway, socket);
       addTearDown(bloc.close);
@@ -235,12 +239,48 @@ void main() {
       await pumpEventQueue();
 
       expect(gateway.calls, [_list]);
-      expect(_names(bloc), ['c.pdf', 'b.pdf']);
+      expect(_names(bloc), ['c.pdf', 'b.pdf', 'a.pdf']);
       // 커서는 이미 읽은 마지막 파일 다음 그대로다.
       bloc.add(const ChannelFilesEvent.moreRequested());
       await pumpEventQueue();
-      expect(gateway.calls.last, '$_list?before=m2%3A0');
-      expect(_names(bloc), ['c.pdf', 'b.pdf', 'a.pdf']);
+      expect(gateway.calls.last, '$_list?before=m1%3A0');
+      expect(_names(bloc), ['c.pdf', 'b.pdf', 'a.pdf', 'z.pdf']);
+    });
+
+    test('한 페이지보다 많은 새 파일이 올라와도 더 보기로 빠짐없이 읽는다', () async {
+      final gateway = FakeFileShareGateway(files: [fileJson('m0', '0.pdf')]);
+      final socket = FakeChatSocket();
+      final bloc = await _loaded(gateway, socket);
+      addTearDown(bloc.close);
+
+      gateway.files = [for (var i = 21; i >= 0; i--) fileJson('m$i', '$i.pdf')];
+      socket.push('message', fileMessageJson('m21', 3, ['21.pdf']));
+      await pumpEventQueue();
+      expect(_data(bloc).hasMore, isTrue);
+      bloc.add(const ChannelFilesEvent.moreRequested());
+      await pumpEventQueue();
+
+      expect(_names(bloc), [for (var i = 21; i >= 0; i--) '$i.pdf']);
+      expect(_data(bloc).hasMore, isFalse);
+    });
+
+    test('목록에 없던 파일도 조회 중에 지워지면 늦은 응답으로 나타나지 않는다', () async {
+      final gateway = FakeFileShareGateway(files: [fileJson('m1', 'a.pdf')]);
+      final socket = FakeChatSocket();
+      final bloc = await _loaded(gateway, socket);
+      addTearDown(bloc.close);
+
+      final gate = Completer<void>();
+      gateway.callGates[_list] = gate.future;
+      gateway.files = [fileJson('m2', 'b.pdf'), ...gateway.files];
+      socket.push('message', fileMessageJson('m2', 3, ['b.pdf']));
+      await pumpEventQueue();
+      socket.push('message:deleted', {'messageId': 'm2'});
+      await pumpEventQueue();
+      gate.complete();
+      await pumpEventQueue();
+
+      expect(_names(bloc), ['a.pdf']);
     });
 
     test('첨부 없는 메시지나 다른 채널 메시지는 무시한다', () async {

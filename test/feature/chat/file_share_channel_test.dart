@@ -107,6 +107,23 @@ void main() {
     expect(find.text('더 보기'), findsNothing);
   });
 
+  testWidgets('불러온 파일이 모두 지워져도 이전 파일이 있으면 더 보기를 둔다', (tester) async {
+    final gateway = FakeFileShareGateway(
+      files: [fileJson('m2', 'b.pdf'), fileJson('m1', 'a.pdf')],
+    )..pageSize = 1;
+    final socket = FakeChatSocket();
+    await pumpChannel(tester, gateway, socket: socket);
+
+    socket.push('message:deleted', {'messageId': 'm2'});
+    await tester.pumpAndSettle();
+    expect(find.text('b.pdf'), findsNothing);
+    expect(find.text('아직 올라온 파일이 없어요'), findsNothing);
+    await tester.tap(find.text('더 보기'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('a.pdf'), findsOneWidget);
+  });
+
   testWidgets('파일이 없으면 빈 화면 안내를 보인다', (tester) async {
     await pumpChannel(tester, FakeFileShareGateway());
 
