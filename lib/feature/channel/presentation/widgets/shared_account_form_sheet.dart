@@ -109,17 +109,21 @@ class _SharedAccountFormSheetState extends State<SharedAccountFormSheet> {
       widget.account?.provider ?? SharedAccountProvider.github;
   late String _label = widget.account?.providerLabel ?? '';
   late String _identifier = widget.account?.identifier ?? '';
-  String _credential = '';
   bool _credentialVisible = false;
 
   /// 수정할 때 기존 값을 채워 두는 컨트롤러.
   late final _labelController = TextEditingController(text: _label);
   late final _identifierController = TextEditingController(text: _identifier);
 
+  /// 보낼 비밀번호도 여기서 읽는다. 값을 따로 들면 서비스를 바꿔 입력칸이 새로 만들어질
+  /// 때 칸은 비어 보이는데 예전 비밀번호가 보내질 수 있다.
+  final _credentialController = TextEditingController();
+
   @override
   void dispose() {
     _labelController.dispose();
     _identifierController.dispose();
+    _credentialController.dispose();
     super.dispose();
   }
 
@@ -131,7 +135,7 @@ class _SharedAccountFormSheetState extends State<SharedAccountFormSheet> {
     provider: _provider,
     label: _label,
     identifier: _identifier,
-    credential: _credential,
+    credential: _credentialController.text,
   );
 
   /// 직접 적는 서비스는 이름이 있어야 등록된다. 수정은 바뀐 값이 있어야 보낸다.
@@ -207,13 +211,14 @@ class _SharedAccountFormSheetState extends State<SharedAccountFormSheet> {
               onChanged: (value) => setState(() => _identifier = value),
             ),
             CoworkTextField(
+              controller: _credentialController,
               labelText: '비밀번호',
               hintText: _editing ? '바꿀 때만 적어 주세요' : '비밀번호 또는 API 키 (선택)',
               enabled: !submitting,
               obscureText: !_credentialVisible,
               keyboardType: TextInputType.visiblePassword,
               textInputAction: TextInputAction.done,
-              onChanged: (value) => setState(() => _credential = value),
+              onChanged: (_) => setState(() {}),
               suffixIcon: CoworkIconButton(
                 icon: _credentialVisible
                     ? Icons.visibility_off_outlined
