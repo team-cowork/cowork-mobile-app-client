@@ -152,6 +152,7 @@ void main() {
     expect(_texts(bloc), ['첫 번째', '두 번째']);
     expect([for (final m in data.messages) m.author.name], ['서연', '도윤']);
     expect(data.hasOlder, isFalse);
+    expect(data.isDirect, isFalse);
     expect(socket.joinedChannels, {10});
     expect(gateway.calls, contains('GET /user/users/batch?ids=2%2C3'));
     expect(gateway.bodies['POST /chat/chat/channels/10/read'], {
@@ -316,6 +317,15 @@ void main() {
     );
 
     expect(_data(bloc).messages.single.timestamp, startsWith('어제'));
+  });
+
+  test('팀이 없는 채널은 DM 으로 보고, 알림을 실어도 그대로 둔다', () async {
+    final gateway = FakeMessageGateway()..channel['teamId'] = null;
+    final bloc = await _loaded(gateway, FakeChatSocket());
+    addTearDown(bloc.close);
+
+    expect(_data(bloc).isDirect, isTrue);
+    expect(_data(bloc).withError('실패').isDirect, isTrue);
   });
 
   test('전송이 실패하면 보낸 메시지를 빼고 사유를 싣는다', () async {

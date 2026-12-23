@@ -13,6 +13,7 @@ final class ChannelConversation extends Equatable {
     required this.description,
     required this.messages,
     this.type = ChannelType.chat,
+    this.isDirect = false,
     this.hasOlder = false,
     this.loadingOlder = false,
     this.hasNewer = false,
@@ -30,6 +31,10 @@ final class ChannelConversation extends Equatable {
 
   /// 채널 종류. 화면이 무엇을 보여 줄지(입력창을 둘지 등) 고른다.
   final ChannelType type;
+
+  /// DM 채널인지. 서버는 DM 채널에 팀을 두지 않아 채널의 `teamId` 가 없으면 DM 이다.
+  /// 알림·검색·딥링크처럼 채널 id 만 알고 들어와도 화면이 DM 으로 그리게 한다.
+  final bool isDirect;
 
   /// 서버에 더 이전 메시지가 남아 있다.
   final bool hasOlder;
@@ -57,6 +62,7 @@ final class ChannelConversation extends Equatable {
     description: description,
     messages: messages,
     type: type,
+    isDirect: isDirect,
     hasOlder: hasOlder,
     loadingOlder: loadingOlder,
     hasNewer: hasNewer,
@@ -72,6 +78,7 @@ final class ChannelConversation extends Equatable {
     description,
     messages,
     type,
+    isDirect,
     hasOlder,
     loadingOlder,
     hasNewer,

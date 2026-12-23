@@ -102,4 +102,54 @@ void main() {
 
     expect(find.text('서연'), findsOneWidget);
   });
+
+  group('이름으로 구분할 수 없으면 id 를 함께 보인다', () {
+    testWidgets('이름을 못 읽으면 목록과 확인창에 id 를 보인다', (tester) async {
+      final gateway = FakeDmGateway()
+        ..blockedIds.addAll([2, 3])
+        ..failing = 'GET /user/users/batch';
+      await pumpView(tester, gateway);
+
+      expect(find.text('알 수 없음'), findsNWidgets(2));
+      expect(find.text('ID 2'), findsOneWidget);
+      expect(find.text('ID 3'), findsOneWidget);
+
+      // id 순으로 놓여 3 이 아래다.
+      await tester.tap(find.text('차단 해제').last);
+      await tester.pumpAndSettle();
+      expect(find.text('알 수 없음(ID 3)님의 차단을 풀까요?'), findsOneWidget);
+      await tester.tap(find.text('차단 해제').last);
+      await tester.pumpAndSettle();
+
+      expect(gateway.blockedIds, {2});
+      expect(find.text('ID 3'), findsNothing);
+      expect(find.text('ID 2'), findsOneWidget);
+    });
+
+    testWidgets('이름이 같은 사람끼리는 id 를 보인다', (tester) async {
+      final gateway = FakeDmGateway()
+        ..users[4] = '서연'
+        ..blockedIds.addAll([2, 3, 4]);
+      await pumpView(tester, gateway);
+
+      expect(find.text('서연'), findsNWidgets(2));
+      expect(find.text('ID 2'), findsOneWidget);
+      expect(find.text('ID 4'), findsOneWidget);
+      // 이름이 하나뿐인 사람은 이름만 보인다.
+      expect(find.text('ID 3'), findsNothing);
+
+      await tester.tap(find.text('차단 해제').last);
+      await tester.pumpAndSettle();
+      expect(find.text('서연(ID 4)님의 차단을 풀까요?'), findsOneWidget);
+    });
+
+    testWidgets('이름으로 구분되면 확인창에 id 를 넣지 않는다', (tester) async {
+      await pumpView(tester, FakeDmGateway()..blockedIds.add(2));
+
+      expect(find.text('ID 2'), findsNothing);
+      await tester.tap(find.text('차단 해제'));
+      await tester.pumpAndSettle();
+      expect(find.text('서연님의 차단을 풀까요?'), findsOneWidget);
+    });
+  });
 }

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:cowork_app/app/app_router.dart';
 import 'package:cowork_app/core/network/chat_socket.dart';
 import 'package:cowork_app/feature/channel/data/repositories/channel_repository.dart';
+import 'package:cowork_app/feature/chat/data/repositories/dm_repository.dart';
 import 'package:cowork_app/feature/chat/data/repositories/message_repository.dart';
 import 'package:cowork_app/feature/profile/data/repositories/profile_repository.dart';
 import 'package:cowork_app/feature/team/data/repositories/team_repository.dart';
@@ -46,6 +47,12 @@ void main() {
             value: MessageRepository.withDio(chat: messageDio(gateway, 'chat')),
           ),
           RepositoryProvider.value(value: chatFileRepositoryOf(gateway)),
+          RepositoryProvider.value(
+            value: DmRepository.withDio(
+              chat: messageDio(gateway, 'chat'),
+              channel: messageDio(gateway, 'channel'),
+            ),
+          ),
           RepositoryProvider.value(
             value: ProfileRepository.withDio(messageDio(gateway, 'user')),
           ),
@@ -208,5 +215,42 @@ void main() {
 
     expect(router.state.uri.path, '/');
     expect(find.text('채널이 삭제됐어요.'), findsOneWidget);
+  });
+
+  group('같은 DM 채널을 어디서 열어도 차단 메뉴를 둔다', () {
+    /// 나(1)와 도윤(2)의 DM 채널 10. 서버는 DM 채널에 팀을 두지 않는다.
+    FakeMessageGateway dmGateway() => FakeMessageGateway()
+      ..memberIds.removeWhere((id) => id == 3)
+      ..channel['teamId'] = null
+      ..blockedIds.add(2);
+
+    for (final (from, location) in [
+      // DM 목록은 DM 임을 쿼리로 알린다.
+      ('DM 목록', '/chat/channel/10?dm=1&dmName=도윤'),
+      // 알림·검색·딥링크는 채널 id 만 넘긴다.
+      ('알림', '/chat/channel/10'),
+    ]) {
+      testWidgets('$from에서 열면 차단 안내를 보이고 차단을 풀 수 있다', (tester) async {
+        final gateway = dmGateway();
+        await pumpAt(tester, location, gateway: gateway);
+
+        expect(find.text('차단한 사용자예요. 상대가 보내는 DM을 받지 않아요.'), findsOneWidget);
+
+        await tester.tap(find.bySemanticsLabel('대화 설정'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('차단 해제'));
+        await tester.pumpAndSettle();
+
+        expect(gateway.blockedIds, isEmpty);
+      });
+    }
+
+    testWidgets('팀 채널을 채널 id 만으로 열면 차단 상태를 읽지 않는다', (tester) async {
+      final gateway = FakeMessageGateway();
+      await pumpAt(tester, '/chat/channel/10', gateway: gateway);
+
+      expect(find.bySemanticsLabel('채널 설정'), findsOneWidget);
+      expect(gateway.calls, isNot(contains('GET /chat/chat/block')));
+    });
   });
 }

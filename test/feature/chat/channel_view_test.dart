@@ -1253,10 +1253,11 @@ void main() {
   });
 
   group('DM 상대 차단', () {
-    /// 나(1)와 도윤(2)의 DM 채널 10.
+    /// 나(1)와 도윤(2)의 DM 채널 10. 서버는 DM 채널에 팀을 두지 않는다.
     FakeMessageGateway dmGateway() =>
         FakeMessageGateway(messages: [otherMessage])
-          ..memberIds.removeWhere((id) => id == 3);
+          ..memberIds.removeWhere((id) => id == 3)
+          ..channel['teamId'] = null;
 
     testWidgets('메뉴에서 차단하면 한 번 더 묻고 차단한 뒤 입력창 위에 알린다', (tester) async {
       final gateway = dmGateway();
@@ -1343,6 +1344,24 @@ void main() {
         gateway.calls.where((call) => call == 'GET /chat/chat/block'),
         hasLength(2),
       );
+    });
+
+    testWidgets('알림처럼 채널 id 만으로 열어도 서버가 DM 이라 하면 차단 메뉴를 둔다', (tester) async {
+      final gateway = dmGateway()..blockedIds.add(2);
+      await pumpChannel(tester, gateway);
+
+      // 채널 이름(서버는 DM 채널 이름을 `DM` 으로 둔다) 대신 DM 머리를 보인다.
+      expect(find.text('다이렉트 메시지'), findsOneWidget);
+      expect(find.bySemanticsLabel('채널 설정'), findsNothing);
+      expect(find.text('차단한 사용자예요. 상대가 보내는 DM을 받지 않아요.'), findsOneWidget);
+
+      await tester.tap(find.bySemanticsLabel('대화 설정'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('차단 해제'));
+      await tester.pumpAndSettle();
+
+      expect(gateway.blockedIds, isEmpty);
+      expect(find.text('차단을 풀었어요.'), findsOneWidget);
     });
 
     testWidgets('채널이면 차단 상태를 읽지 않는다', (tester) async {
