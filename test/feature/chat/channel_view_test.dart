@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:cowork_app/core/network/chat_socket.dart';
 import 'package:cowork_app/feature/channel/data/repositories/channel_repository.dart';
+import 'package:cowork_app/feature/channel/data/repositories/shared_account_repository.dart';
 import 'package:cowork_app/feature/chat/data/repositories/dm_repository.dart';
 import 'package:cowork_app/feature/chat/data/repositories/message_repository.dart';
 import 'package:cowork_app/feature/chat/presentation/views/channel_view.dart';
@@ -17,6 +18,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 
 import '../channel/chat_test_server.dart';
+import '../channel/shared_account_test_server.dart';
 import '../notes/notes_test_server.dart';
 import 'channel_message_test_server.dart';
 
@@ -51,6 +53,9 @@ void main() {
             ),
           ),
           RepositoryProvider.value(value: chatFileRepositoryOf(gateway)),
+          RepositoryProvider<SharedAccountRepository>.value(
+            value: sharedAccountRepositoryOf(FakeSharedAccountServer()),
+          ),
           RepositoryProvider.value(
             value: DmRepository.withDio(
               chat: messageDio(gateway, 'chat'),
@@ -388,6 +393,17 @@ void main() {
       expect(find.text('메시지를 입력하세요'), findsNothing);
     });
 
+    testWidgets('계정 공유 채널은 공유 계정 목록을 보이고 입력창은 없다', (tester) async {
+      final gateway = FakeMessageGateway(messages: [otherMessage]);
+      gateway.channel['viewType'] = 'ACCOUNT_SHARE';
+      await pumpChannel(tester, gateway);
+
+      expect(find.text('team@cowork.dev'), findsOneWidget);
+      expect(find.text('계정 등록'), findsOneWidget);
+      expect(messageText('남의 메시지'), findsNothing);
+      expect(find.text('메시지를 입력하세요'), findsNothing);
+    });
+
     testWidgets('회의록 채널은 이 채널의 회의록을 보이고 읽음은 알리지 않는다', (tester) async {
       final gateway = FakeMessageGateway(messages: [otherMessage]);
       gateway.channel['viewType'] = 'MEETING_NOTE';
@@ -412,7 +428,7 @@ void main() {
 
     testWidgets('앱에서 아직 열 수 없는 종류는 안내를 보인다', (tester) async {
       final gateway = FakeMessageGateway(messages: [otherMessage]);
-      gateway.channel['viewType'] = 'ACCOUNT_SHARE';
+      gateway.channel['viewType'] = 'VOICE';
       await pumpChannel(tester, gateway);
 
       expect(find.text('아직 앱에서 열 수 없는 채널이에요'), findsOneWidget);
