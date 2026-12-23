@@ -1,6 +1,8 @@
 import 'package:json_annotation/json_annotation.dart';
 
 import '../../../../core/network/chat_socket.dart';
+import '../../../channel/data/model/responses/thread_response.dart';
+import 'responses/embed_response.dart';
 import 'responses/message_response.dart';
 
 /// 채널 대화 화면이 반영할 소켓 이벤트.
@@ -21,10 +23,13 @@ sealed class MessageSocketEvent {
       'message:deleted' when data['messageId'] is String => MessageDeleted(
         data['messageId'] as String,
       ),
+      'message:embeds:updated' => _embeds(data),
       'message:reaction:added' => _reaction(data, added: true),
       'message:reaction:removed' => _reaction(data, added: false),
       'message:pinned' => _pin(data, pinned: true),
       'message:unpinned' => _pin(data, pinned: false),
+      'thread:created' || 'thread:updated' => _thread(data),
+      'thread:rejected' => _threadRejected(data),
       'channel:deleted' when data['channelId'] is int => ChannelAccessLost(
         channelId: data['channelId'] as int,
         reason: ChannelAccessLostReason.deleted,
@@ -48,6 +53,19 @@ sealed class MessageSocketEvent {
     } on CheckedFromJsonException {
       return null;
     }
+  }
+
+  static MessageEmbedsUpdated? _embeds(Map<String, dynamic> data) {
+    if (data case {
+      'messageId': final String messageId,
+      'embeds': final List<dynamic> embeds,
+    }) {
+      return MessageEmbedsUpdated(
+        messageId: messageId,
+        embeds: embedsFromJson(embeds),
+      );
+    }
+    return null;
   }
 
   static ReactionChanged? _reaction(
@@ -80,6 +98,41 @@ sealed class MessageSocketEvent {
       PinChanged(messageId: messageId, channelId: channelId, pinned: pinned),
     _ => null,
   };
+
+  static ThreadChanged? _thread(Map<String, dynamic> data) => switch (data) {
+    {
+      'id': final int id,
+      'channelId': final int channelId,
+      'name': final String name,
+      'parentMessageId': final String parentMessageId,
+      'isArchived': final bool isArchived,
+    } =>
+      ThreadChanged(
+        ThreadResponse(
+          id: id,
+          channelId: channelId,
+          name: name,
+          parentMessageId: parentMessageId,
+          isArchived: isArchived,
+        ),
+      ),
+    _ => null,
+  };
+
+  static ThreadRejected? _threadRejected(Map<String, dynamic> data) =>
+      switch (data) {
+        {
+          'id': final int id,
+          'channelId': final int channelId,
+          'parentMessageId': final String parentMessageId,
+        } =>
+          ThreadRejected(
+            id: id,
+            channelId: channelId,
+            parentMessageId: parentMessageId,
+          ),
+        _ => null,
+      };
 }
 
 /// 새 메시지가 저장됐다. (`message`)
@@ -97,6 +150,18 @@ final class MessageEdited extends MessageSocketEvent {
 
   final String messageId;
   final String content;
+}
+
+/// 메시지 링크 미리보기가 바뀌었다. (`message:embeds:updated`)
+///
+/// 서버가 메시지를 저장한 뒤(또는 링크가 바뀌게 고친 뒤) 링크를 읽어 보낸다. [embeds]
+/// 는 그 메시지의 미리보기 전체이고, 비어 있으면 미리보기를 지운다. payload 에 채널
+/// id 가 없어 id 로만 찾는다.
+final class MessageEmbedsUpdated extends MessageSocketEvent {
+  const MessageEmbedsUpdated({required this.messageId, required this.embeds});
+
+  final String messageId;
+  final List<EmbedResponse> embeds;
 }
 
 /// 메시지가 지워졌다. (`message:deleted`)
@@ -146,6 +211,33 @@ final class PinChanged extends MessageSocketEvent {
   final String messageId;
   final int channelId;
   final bool pinned;
+}
+
+/// 스레드가 확정됐거나 이름·보관 여부가 바뀌었다. (`thread:created` /
+/// `thread:updated`)
+///
+/// 채널을 읽을 수 있는 사람에게 온다. 서버는 만든 스레드를 바로 확정하지 않고, 부모
+/// 메시지를 확인한 뒤 확정되면 `thread:created` 를 보낸다. 받는 쪽은 둘을 똑같이
+/// 반영한다.
+final class ThreadChanged extends MessageSocketEvent {
+  const ThreadChanged(this.thread);
+
+  final ThreadResponse thread;
+}
+
+/// 만든 스레드가 거부돼 지워졌다. (`thread:rejected`)
+///
+/// 부모 메시지가 그 채널에 없거나 답글이면 거부된다. 스레드를 만든 사람에게만 온다.
+final class ThreadRejected extends MessageSocketEvent {
+  const ThreadRejected({
+    required this.id,
+    required this.channelId,
+    required this.parentMessageId,
+  });
+
+  final int id;
+  final int channelId;
+  final String parentMessageId;
 }
 
 enum ChannelAccessLostReason { deleted, revoked, leftTeam }

@@ -12,10 +12,14 @@ class _HeldNotes extends Fake implements NotesRepository {
   final List<Completer<List<Note>>> calls = [];
   final List<Completer<void>> deletes = [];
 
+  /// 조회마다 받은 채널 id. 회의록 탭에서 읽으면 null 이다.
+  final List<int?> channelIds = [];
+
   @override
-  Future<List<Note>> fetchNotes() {
+  Future<List<Note>> fetchNotes({int? channelId}) {
     final call = Completer<List<Note>>();
     calls.add(call);
+    channelIds.add(channelId);
     return call.future;
   }
 
@@ -66,6 +70,23 @@ void main() {
     await pumpEventQueue();
     states.clear();
   }
+
+  test('회의록 탭은 채널을 정하지 않고 읽는다', () async {
+    bloc.add(const NotesRequested());
+    await pumpEventQueue();
+
+    expect(repository.channelIds, [null]);
+  });
+
+  test('채널을 정해 만들면 그 채널의 회의록만 읽는다', () async {
+    final channelBloc = NotesBloc(repository, channelId: 11);
+    addTearDown(channelBloc.close);
+
+    channelBloc.add(const NotesRequested());
+    await pumpEventQueue();
+
+    expect(repository.channelIds, [11]);
+  });
 
   test('목록이 있으면 다시 읽는 동안 로딩으로 바꾸지 않는다', () async {
     await loaded(['처음']);

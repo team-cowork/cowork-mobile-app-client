@@ -8,6 +8,7 @@ import '../model/requests/add_reaction_request.dart';
 import '../model/requests/edit_message_request.dart';
 import '../model/requests/read_channel_request.dart';
 import '../model/requests/send_message_request.dart';
+import '../model/requests/slash_command_request.dart';
 import '../model/responses/message_response.dart';
 
 /// 채널 메시지 저장소.
@@ -212,6 +213,14 @@ class MessageRepository {
   Future<void> sendMessage(int channelId, SendMessageRequest request) =>
       _chat.post<String>(
         '/chat/channels/$channelId/messages',
+        data: request.toJson(),
+      );
+
+  /// 슬래시 커맨드를 보낸다. 서버는 큐에 넣고 바로 돌아오며, 결과는 채널 SYSTEM
+  /// 메시지로 소켓 `message` 에 온다.
+  Future<void> runSlashCommand(int channelId, SlashCommandRequest request) =>
+      _chat.post<String>(
+        '/chat/channels/$channelId/slash-commands',
         data: request.toJson(),
       );
 

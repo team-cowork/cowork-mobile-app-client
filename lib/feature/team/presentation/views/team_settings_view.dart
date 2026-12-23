@@ -23,8 +23,8 @@ typedef TeamIconPicker = Future<String?> Function();
 
 /// 팀 설정 화면. 홈의 팀 메뉴 `팀 설정` 에서 들어온다.
 ///
-/// 팀 이름·설명·아이콘은 `manage_team`, 팀 삭제는 `delete_team` 권한이 있을 때만
-/// 보인다. 팀을 지우면 true 로 닫혀, 홈이 다른 팀으로 옮긴다.
+/// 팀 이름·설명·아이콘은 `manage_team`, 역할 관리는 `manage_roles`, 팀 삭제는
+/// `delete_team` 권한이 있을 때만 보인다. 팀을 지우면 true 로 닫혀, 홈이 다른 팀으로 옮긴다.
 class TeamSettingsView extends StatelessWidget {
   const TeamSettingsView({
     required this.teamId,
@@ -105,6 +105,30 @@ class TeamSettingsView extends StatelessWidget {
                                 trailing: _chevron,
                                 onTap: () =>
                                     context.push('/teams/$teamId/preferences'),
+                              ),
+                            ],
+                          ),
+                        // 설치·해제 권한(`manage_github`)은 GitHub 화면에서 서버가 확인한다.
+                        SettingsSection(
+                          title: '연동',
+                          children: [
+                            SettingsTile(
+                              label: 'GitHub',
+                              trailing: _chevron,
+                              onTap: () =>
+                                  context.push('/teams/$teamId/github'),
+                            ),
+                          ],
+                        ),
+                        if (settings.canManageRoles)
+                          SettingsSection(
+                            title: '역할',
+                            children: [
+                              SettingsTile(
+                                label: '역할 관리',
+                                trailing: _chevron,
+                                onTap: () =>
+                                    context.push('/teams/$teamId/roles'),
                               ),
                             ],
                           ),

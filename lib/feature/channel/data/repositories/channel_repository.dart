@@ -20,6 +20,9 @@ typedef ChannelHeader = ({
   String description,
   int? teamId,
   ChannelType type,
+
+  /// 채널이 속한 프로젝트. 슬래시 커맨드(`/issue`)가 이 프로젝트에 이슈를 만든다.
+  int? projectId,
 });
 
 /// channel 서비스의 채널 저장소.
@@ -39,6 +42,25 @@ class ChannelRepository {
       ChannelResponse.fromJson(json).toChannel(),
   ];
 
+  /// 팀 채널 순서를 [orderedChannelIds] 대로 바꾸고, 서버가 저장한 순서의 채널을 돌려준다.
+  ///
+  /// 서버는 내가 볼 수 있는(보관되지 않은) 채널 id 를 빠짐없이 받아야 한다. 하나라도
+  /// 빠지거나 더 있으면 400 이다. 자리가 바뀌는 채널마다 `channel_reorder` 권한이
+  /// 없으면 403 이다.
+  Future<List<Channel>> reorderChannels(
+    int teamId,
+    List<int> orderedChannelIds,
+  ) async => [
+    for (final json in unwrapListPayload(
+      (await _dio.patch<String>(
+            '/teams/$teamId/channels/reorder',
+            data: {'orderedChannelIds': orderedChannelIds},
+          )).data ??
+          '',
+    ))
+      ChannelResponse.fromJson(json).toChannel(),
+  ];
+
   /// 채널 하나의 이름·설명과 속한 팀. 채널 화면 머리에 쓴다.
   Future<ChannelHeader> fetchChannelHeader(int channelId) async {
     final channel = ChannelResponse.fromJson(
@@ -51,6 +73,7 @@ class ChannelRepository {
       description: channel.description ?? '',
       teamId: channel.teamId,
       type: channelTypeOf(channel.viewType),
+      projectId: channel.projectId,
     );
   }
 
@@ -149,6 +172,10 @@ class ChannelRepository {
           '',
     ),
   );
+
+  /// 채널 삭제. 채널의 모든 대화도 함께 지워진다.
+  Future<void> deleteChannel(int channelId) =>
+      _dio.delete<String>('/channels/$channelId');
 
   /// 채널을 읽을 수 있는 사용자. 서버가 사용자 id 만 줘서 이름은 따로 채운다.
   Future<List<ChannelMemberResponse>> fetchMembers(int channelId) async => [

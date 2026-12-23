@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:cowork_app/core/utils/async_state.dart';
+import 'package:cowork_app/feature/channel/domain/channel.dart';
 import 'package:cowork_app/feature/channel/presentation/blocs/channel_list/channel_list_bloc.dart';
 import 'package:cowork_app/feature/project/data/model/responses/project_summary_response.dart';
 import 'package:cowork_app/feature/team/data/model/requests/create_team_request.dart';
@@ -577,6 +578,28 @@ void main() {
       });
     });
 
+    test('프로젝트 설정에서 돌아오면 프로젝트 목록만 다시 읽는다', () async {
+      final server = serverWithProjects();
+      final bloc = await _loaded(server);
+      addTearDown(bloc.close);
+      server.requests.clear();
+
+      // 소켓 없이도 설정에서 바꾼 이름과 지운 프로젝트가 반영된다.
+      server.projects[1] = [
+        {'id': 6, 'name': '백엔드'},
+        {'id': 7, 'name': '빈 프로젝트'},
+      ];
+      bloc.add(const ChannelListEvent.projectsRefreshed());
+      await pumpEventQueue();
+
+      expect(server.requests, ['GET /project/projects']);
+      expect(groupsOf(bloc), {
+        '백엔드': [11],
+        '빈 프로젝트': <int>[],
+        '채널': [10, 12, 13],
+      });
+    });
+
     test('channel:updated 의 projectId 로 채널을 다른 그룹으로 옮긴다', () async {
       final socket = FakeChatSocket();
       final bloc = await _loaded(serverWithProjects(), socket: socket);
@@ -1006,6 +1029,357 @@ void main() {
 
       // 남은 타이머가 닫힌 Bloc 에 이벤트를 넣으면 StateError 로 테스트가 실패한다.
       await Future<void>.delayed(const Duration(milliseconds: 50));
+    });
+  });
+
+  group('순서 바꾸기', () {
+    /// 그룹 이름 → 그 그룹 채널 id.
+    Map<String, List<int>> groupsOf(ChannelListBloc bloc) => {
+      for (final group in _data(bloc).channelGroups)
+        group.name: [
+          for (final channel in group.channels) int.parse(channel.id),
+        ],
+    };
+
+    /// 순서 편집 화면이 돌려줄 그룹. [order] 의 키 순서가 그룹 순서, 값이 채널 순서다.
+    List<ChannelGroup> edited(
+      ChannelListBloc bloc,
+      Map<String, List<int>> order,
+    ) {
+      final byName = {
+        for (final group in _data(bloc).channelGroups) group.name: group,
+      };
+      return [
+        for (final MapEntry(key: name, value: ids) in order.entries)
+          ChannelGroup(
+            name: name,
+            projectId: byName[name]!.projectId,
+            channels: [
+              for (final id in ids)
+                byName[name]!.channels.firstWhere((c) => c.id == '$id'),
+            ],
+          ),
+      ];
+    }
+
+    // 4 번 자리는 내가 볼 수 없는 채널이다.
+    FakeChatServer reorderServer() =>
+        FakeChatServer(
+            channels: {
+              1: [
+                {'id': 10, 'name': '일반', 'viewType': 'TEXT', 'position': 0},
+                {
+                  'id': 11,
+                  'name': '배포',
+                  'viewType': 'WEBHOOK',
+                  'projectId': 6,
+                  'position': 1,
+                },
+                {
+                  'id': 12,
+                  'name': '기획',
+                  'viewType': 'TEXT',
+                  'projectId': 5,
+                  'position': 2,
+                },
+                {
+                  'id': 13,
+                  'name': '회의',
+                  'viewType': 'TEXT',
+                  'projectId': 5,
+                  'position': 3,
+                },
+                {'id': 14, 'name': '잡담', 'viewType': 'TEXT', 'position': 5},
+              ],
+            },
+          )
+          ..projects[1] = [
+            {'id': 5, 'name': '앱'},
+            {'id': 6, 'name': '서버'},
+          ];
+
+    Future<String?> reorder(
+      ChannelListBloc bloc,
+      Map<String, List<int>> order,
+    ) {
+      final done = Completer<String?>();
+      bloc.add(
+        ChannelListEvent.reorderRequested(
+          teamId: 1,
+          before: _data(bloc).channelGroups,
+          after: edited(bloc, order),
+          done: done,
+        ),
+      );
+      return done.future;
+    }
+
+    test('그룹 안 채널 순서를 바꾸면 그 그룹 자리끼리만 섞어 팀 전체 순서를 보낸다', () async {
+      final server = reorderServer();
+      final bloc = await _loaded(server);
+      addTearDown(bloc.close);
+      final gate = Completer<void>();
+      server.reorderGate = gate.future;
+
+      final done = reorder(bloc, {
+        '앱': [13, 12],
+        '서버': [11],
+        '채널': [10, 14],
+      });
+      await pumpEventQueue();
+
+      // 저장을 기다리지 않고 화면부터 바꾼다.
+      expect(groupsOf(bloc)['앱'], [13, 12]);
+      expect(server.reorderedChannels, [
+        [10, 11, 13, 12, 14],
+      ]);
+      expect(server.reorderedProjects, isEmpty);
+
+      gate.complete();
+      expect(await done, isNull);
+      expect(groupsOf(bloc)['앱'], [13, 12]);
+    });
+
+    test('프로젝트 순서를 바꾸면 프로젝트 id 를 모두 보내고 그룹 순서를 바꾼다', () async {
+      final server = reorderServer();
+      final bloc = await _loaded(server);
+      addTearDown(bloc.close);
+
+      final failure = await reorder(bloc, {
+        '서버': [11],
+        '앱': [12, 13],
+        '채널': [10, 14],
+      });
+
+      expect(failure, isNull);
+      expect(server.reorderedProjects, [
+        [6, 5],
+      ]);
+      expect(server.reorderedChannels, isEmpty);
+      expect(groupsOf(bloc).keys, ['서버', '앱', '채널']);
+    });
+
+    test('바뀐 게 없으면 아무것도 보내지 않는다', () async {
+      final server = reorderServer();
+      final bloc = await _loaded(server);
+      addTearDown(bloc.close);
+      server.requests.clear();
+
+      final failure = await reorder(bloc, {
+        '앱': [12, 13],
+        '서버': [11],
+        '채널': [10, 14],
+      });
+
+      expect(failure, isNull);
+      expect(server.requests, isEmpty);
+    });
+
+    test('채널 순서 저장이 실패하면 되돌리고 사유를 알린다', () async {
+      final server = reorderServer()
+        ..failReorderChannels = const ServerFailure(403, '채널 재정렬 권한이 없습니다.');
+      final bloc = await _loaded(server);
+      addTearDown(bloc.close);
+
+      final failure = await reorder(bloc, {
+        '앱': [13, 12],
+        '서버': [11],
+        '채널': [14, 10],
+      });
+
+      expect(failure, '(403) 채널 재정렬 권한이 없습니다.');
+      expect(groupsOf(bloc), {
+        '앱': [12, 13],
+        '서버': [11],
+        '채널': [10, 14],
+      });
+    });
+
+    test('한쪽만 실패하면 그쪽만 되돌린다', () async {
+      final server = reorderServer()
+        ..failReorderProjects = const ServerFailure(403);
+      final bloc = await _loaded(server);
+      addTearDown(bloc.close);
+
+      final failure = await reorder(bloc, {
+        '서버': [11],
+        '앱': [13, 12],
+        '채널': [10, 14],
+      });
+
+      expect(failure, startsWith('(403)'));
+      expect(groupsOf(bloc).keys, ['앱', '서버', '채널']);
+      expect(groupsOf(bloc)['앱'], [13, 12]);
+    });
+
+    test('편집하는 사이 생긴 채널도 넣어 보낸다', () async {
+      final server = reorderServer();
+      final socket = FakeChatSocket();
+      final bloc = await _loaded(server, socket: socket);
+      addTearDown(bloc.close);
+      final before = _data(bloc).channelGroups;
+      final groups = edited(bloc, {
+        '앱': [13, 12],
+        '서버': [11],
+        '채널': [10, 14],
+      });
+
+      server.channels[1]!.add({
+        'id': 15,
+        'name': '새 채널',
+        'viewType': 'TEXT',
+        'position': 6,
+      });
+      socket.push('channel:created', {
+        'channelId': 15,
+        'teamId': 1,
+        'name': '새 채널',
+        'viewType': 'TEXT',
+        'position': 6,
+      });
+      await pumpEventQueue();
+      final done = Completer<String?>();
+      bloc.add(
+        ChannelListEvent.reorderRequested(
+          teamId: 1,
+          before: before,
+          after: groups,
+          done: done,
+        ),
+      );
+
+      expect(await done.future, isNull);
+      expect(server.reorderedChannels, [
+        [10, 11, 13, 12, 14, 15],
+      ]);
+    });
+
+    test('편집하는 사이 다른 사람이 바꾼 그룹은 손대지 않았으면 보내지 않는다', () async {
+      final server = reorderServer();
+      final socket = FakeChatSocket();
+      final bloc = await _loaded(server, socket: socket);
+      addTearDown(bloc.close);
+      final before = _data(bloc).channelGroups;
+      // 나는 앱 그룹만 바꿨다.
+      final after = edited(bloc, {
+        '앱': [13, 12],
+        '서버': [11],
+        '채널': [10, 14],
+      });
+
+      // 그 사이 다른 사람이 채널 그룹 순서를 바꿨다.
+      socket
+        ..push('channel:updated', {
+          'channelId': 14,
+          'teamId': 1,
+          'name': '잡담',
+          'viewType': 'TEXT',
+          'position': 0,
+        })
+        ..push('channel:updated', {
+          'channelId': 10,
+          'teamId': 1,
+          'name': '일반',
+          'viewType': 'TEXT',
+          'position': 5,
+        });
+      await pumpEventQueue();
+      final done = Completer<String?>();
+      bloc.add(
+        ChannelListEvent.reorderRequested(
+          teamId: 1,
+          before: before,
+          after: after,
+          done: done,
+        ),
+      );
+
+      expect(await done.future, isNull);
+      // 채널 그룹(10, 14)은 다른 사람이 바꾼 자리 그대로 둔다.
+      expect(server.reorderedChannels, [
+        [14, 11, 13, 12, 10],
+      ]);
+      expect(groupsOf(bloc)['채널'], [14, 10]);
+      expect(server.reorderedProjects, isEmpty);
+    });
+
+    test('편집하는 사이 다른 팀으로 옮겼으면 저장하지 않고 알린다', () async {
+      final server = reorderServer();
+      final bloc = await _loaded(server);
+      addTearDown(bloc.close);
+      final before = _data(bloc).channelGroups;
+      final after = edited(bloc, {
+        '서버': [11],
+        '앱': [12, 13],
+        '채널': [10, 14],
+      });
+
+      bloc.add(const ChannelListEvent.teamSelected(2));
+      await bloc.stream.firstWhere(
+        (s) => s is AsyncSuccess<ChannelListData> && s.data.teamId == 2,
+      );
+      final done = Completer<String?>();
+      bloc.add(
+        ChannelListEvent.reorderRequested(
+          teamId: 1,
+          before: before,
+          after: after,
+          done: done,
+        ),
+      );
+
+      expect(await done.future, isNotNull);
+      expect(server.reorderedProjects, isEmpty);
+      expect(server.reorderedChannels, isEmpty);
+    });
+
+    test('저장한 뒤 옮긴 채널의 channel:updated 가 와도 순서가 그대로다', () async {
+      final socket = FakeChatSocket();
+      final bloc = await _loaded(reorderServer(), socket: socket);
+      addTearDown(bloc.close);
+      await reorder(bloc, {
+        '앱': [13, 12],
+        '서버': [11],
+        '채널': [10, 14],
+      });
+
+      socket.push('channel:updated', {
+        'channelId': 13,
+        'teamId': 1,
+        'name': '회의',
+        'viewType': 'TEXT',
+        'projectId': 5,
+        'position': 2,
+      });
+      await pumpEventQueue();
+
+      expect(groupsOf(bloc)['앱'], [13, 12]);
+    });
+
+    test('다른 사람이 바꾼 순서는 channel:updated 의 position 으로 반영한다', () async {
+      final socket = FakeChatSocket();
+      final bloc = await _loaded(reorderServer(), socket: socket);
+      addTearDown(bloc.close);
+
+      // 서버는 자리가 바뀐 채널마다 channel:updated 를 보낸다.
+      socket
+        ..push('channel:updated', {
+          'channelId': 14,
+          'teamId': 1,
+          'name': '잡담',
+          'viewType': 'TEXT',
+          'position': 0,
+        })
+        ..push('channel:updated', {
+          'channelId': 10,
+          'teamId': 1,
+          'name': '일반',
+          'viewType': 'TEXT',
+          'position': 5,
+        });
+      await pumpEventQueue();
+
+      expect(groupsOf(bloc)['채널'], [14, 10]);
     });
   });
 }

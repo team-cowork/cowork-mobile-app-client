@@ -2,6 +2,7 @@ import 'package:cowork_design_system/design_system.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../../../../core/network/http_error_message.dart';
 import '../../../../core/utils/async_state.dart';
 import '../../../../core/utils/command_bloc.dart';
 
@@ -45,11 +46,13 @@ class TeamActionDialog extends StatelessWidget {
     required String runningLabel,
     required String failureTitle,
     required Future<void> Function() action,
+    String? Function(Object error) messageOf = failureMessageOf,
   }) async =>
       await showDialog<bool>(
         context: context,
         builder: (_) => BlocProvider(
-          create: (_) => _Action((_) => action(), tag: 'Team'),
+          create: (_) =>
+              _Action((_) => action(), tag: 'Team', messageOf: messageOf),
           child: TeamActionDialog(
             title: title,
             message: message,

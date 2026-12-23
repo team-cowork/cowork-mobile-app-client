@@ -396,6 +396,45 @@ void main() {
       expect(find.text('연결된 저장소가 없어요'), findsOneWidget);
     });
 
+    testWidgets('저장소 관리에 다녀오면 연결된 저장소를 다시 읽는다', (tester) async {
+      final server = FakeIssueServer();
+      final linked = server.repos;
+      server.repos = {};
+      await tester.pumpWidget(
+        RepositoryProvider.value(
+          value: issueRepositoryOf(server),
+          child: MaterialApp.router(
+            theme: AppTheme.dark(),
+            routerConfig: GoRouter(
+              routes: [
+                GoRoute(path: '/', builder: (_, _) => const IssuesView()),
+                GoRoute(
+                  path: '/issues/repos',
+                  builder: (context, _) => TextButton(
+                    onPressed: () => context.pop(),
+                    child: const Text('저장소 관리 화면'),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('연결된 저장소가 없어요'), findsOneWidget);
+
+      await tester.tap(find.bySemanticsLabel('저장소 관리'));
+      await tester.pumpAndSettle();
+      expect(find.text('저장소 관리 화면'), findsOneWidget);
+
+      server.repos = linked;
+      await tester.tap(find.text('저장소 관리 화면'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('연결된 저장소가 없어요'), findsNothing);
+      expect(find.text(_target.label), findsOneWidget);
+    });
+
     testWidgets('새 이슈 시트에서 제목을 적고 라벨을 골라 만든다', (tester) async {
       final server = FakeIssueServer();
       await pumpIssues(tester, server);

@@ -4,6 +4,7 @@ import 'package:cowork_app/core/network/chat_socket.dart';
 import 'package:cowork_app/feature/channel/presentation/views/chat_view.dart';
 import 'package:cowork_app/feature/notifications/data/repositories/notification_repository.dart';
 import 'package:cowork_app/feature/notifications/presentation/views/notifications_view.dart';
+import 'package:cowork_app/feature/team/data/pending_invite.dart';
 import 'package:cowork_app/shared/widgets/unread_count_badge.dart';
 import 'package:cowork_design_system/design_system.dart';
 import 'package:flutter/material.dart';
@@ -453,6 +454,7 @@ void main() {
           RepositoryProvider.value(value: projectRepositoryOf(server)),
           RepositoryProvider.value(value: channelUnreadRepositoryOf(server)),
           RepositoryProvider<ChatSocket>.value(value: FakeChatSocket()),
+          RepositoryProvider.value(value: PendingInvite()),
           RepositoryProvider.value(value: notifications),
         ],
         child: MaterialApp.router(
@@ -499,5 +501,120 @@ void main() {
 
     expect(find.text('초대받은 팀'), findsOneWidget);
     expect(find.text('아직 속한 팀이 없어요'), findsNothing);
+  });
+
+  group('프로젝트 설정', () {
+    /// 프로젝트 5(앱)가 있는 홈. 설정 화면 자리에는 결과를 골라 닫는 화면을 둔다.
+    Future<FakeChatServer> pumpWithProject(WidgetTester tester) async {
+      final server = FakeChatServer()
+        ..projects[1] = [
+          {'id': 5, 'name': '앱'},
+        ];
+      final router = GoRouter(
+        routes: [
+          GoRoute(
+            path: '/',
+            builder: (_, _) => const ChatView(),
+            routes: [
+              GoRoute(
+                path: 'projects/:projectId/settings',
+                builder: (context, state) => Scaffold(
+                  body: Column(
+                    children: [
+                      Text('프로젝트 ${state.pathParameters['projectId']} 설정'),
+                      TextButton(
+                        onPressed: () => context.pop(true),
+                        child: const Text('지우고 닫기'),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
+      );
+      addTearDown(router.dispose);
+      await tester.pumpWidget(
+        chatTestApp(server, router: router, theme: AppTheme.dark()),
+      );
+      await tester.pumpAndSettle();
+      return server;
+    }
+
+    testWidgets('프로젝트 그룹 이름을 길게 누르면 그 프로젝트 설정을 연다', (tester) async {
+      await pumpWithProject(tester);
+
+      await tester.longPress(find.text('앱'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('프로젝트 5 설정'), findsOneWidget);
+    });
+
+    testWidgets('채널 그룹은 길게 눌러도 설정을 열지 않는다', (tester) async {
+      await pumpWithProject(tester);
+
+      await tester.longPress(find.text('채널'));
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('프로젝트'), findsNothing);
+      expect(find.text('채널'), findsOneWidget);
+    });
+
+    testWidgets('프로젝트를 지우고 돌아오면 알리고 프로젝트 목록을 다시 읽는다', (tester) async {
+      final server = await pumpWithProject(tester);
+      await tester.longPress(find.text('앱'));
+      await tester.pumpAndSettle();
+      server.projects[1] = [];
+      server.requests.clear();
+
+      await tester.tap(find.text('지우고 닫기'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('프로젝트를 삭제했어요.'), findsOneWidget);
+      expect(server.requests, contains('GET /project/projects'));
+      expect(find.text('앱'), findsNothing);
+    });
+  });
+
+  testWidgets('프로젝트 그룹 헤더의 검색은 그 프로젝트 범위로 검색 화면을 연다', (tester) async {
+    final server = FakeChatServer()
+      ..projects[1] = [
+        {'id': 5, 'name': '앱 & 웹'},
+      ];
+    final router = GoRouter(
+      routes: [
+        GoRoute(
+          path: '/',
+          builder: (_, _) => const ChatView(),
+          routes: [
+            GoRoute(
+              path: 'search',
+              builder: (_, state) => Scaffold(
+                body: Text(
+                  [
+                    for (final key in ['teamId', 'projectId', 'projectName'])
+                      '$key=${state.uri.queryParameters[key]}',
+                  ].join(' '),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+    addTearDown(router.dispose);
+    await tester.pumpWidget(
+      chatTestApp(server, router: router, theme: AppTheme.dark()),
+    );
+    await tester.pumpAndSettle();
+
+    // 프로젝트 밖 채널 그룹은 상단 검색을 쓴다.
+    expect(find.bySemanticsLabel('채널 에서 메시지 검색'), findsNothing);
+
+    await tester.tap(find.bySemanticsLabel('앱 & 웹 에서 메시지 검색'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('teamId=1 projectId=5 projectName=앱 & 웹'), findsOneWidget);
   });
 }

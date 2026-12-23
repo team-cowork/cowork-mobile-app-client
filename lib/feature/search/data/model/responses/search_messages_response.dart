@@ -5,7 +5,8 @@ import 'search_message_item_response.dart';
 part 'search_messages_response.freezed.dart';
 part 'search_messages_response.g.dart';
 
-/// `GET /chat/search/messages` 응답 본문. 최신순이다.
+/// `GET /chat/search/messages`, `GET /chat/projects/{projectId}/messages/search`
+/// 응답 본문. 최신순이다.
 @freezed
 abstract class SearchMessagesResponse with _$SearchMessagesResponse {
   const factory SearchMessagesResponse({
