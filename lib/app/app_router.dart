@@ -2,6 +2,8 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 
+import '../feature/channel/domain/channel.dart';
+import '../feature/channel/presentation/views/channel_reorder_view.dart';
 import '../feature/channel/presentation/views/channel_role_policies_view.dart';
 import '../feature/channel/presentation/views/channel_settings_view.dart';
 import '../feature/channel/presentation/views/channel_webhooks_view.dart';
@@ -219,6 +221,12 @@ final GoRouter appRouter = GoRouter(
       redirect: (context, state) => _teamIdPathOf(state) == null ? '/' : null,
       builder: (context, state) =>
           TeamInviteView(teamId: _teamIdPathOf(state)!),
+    ),
+    // 팀 메뉴 `순서 편집`. extra 는 홈에 보이던 채널 그룹이다. 편집한 그룹으로 닫힌다.
+    GoRoute(
+      path: '/chat/reorder',
+      builder: (context, state) =>
+          ChannelReorderView(groups: state.extra! as List<ChannelGroup>),
     ),
     // 팀 설정 `역할 관리`. id 가 숫자가 아니면 홈으로 보낸다.
     GoRoute(

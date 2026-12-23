@@ -96,6 +96,21 @@ void main() {
     expect((event as ChannelUpserted).channel.projectId, 5);
   });
 
+  test('channel:updated 의 position 을 채널에 싣는다', () {
+    final event = ChannelSocketEvent.from((
+      name: 'channel:updated',
+      data: {
+        'channelId': 7,
+        'teamId': 1,
+        'name': '회의',
+        'viewType': 'TEXT',
+        'position': 4,
+      },
+    ));
+
+    expect((event as ChannelUpserted).channel.position, 4);
+  });
+
   test('project 이벤트는 그 팀의 프로젝트 목록을 다시 읽게 한다', () {
     for (final name in [
       'project:created',

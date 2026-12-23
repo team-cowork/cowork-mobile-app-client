@@ -42,6 +42,25 @@ class ChannelRepository {
       ChannelResponse.fromJson(json).toChannel(),
   ];
 
+  /// 팀 채널 순서를 [orderedChannelIds] 대로 바꾸고, 서버가 저장한 순서의 채널을 돌려준다.
+  ///
+  /// 서버는 내가 볼 수 있는(보관되지 않은) 채널 id 를 빠짐없이 받아야 한다. 하나라도
+  /// 빠지거나 더 있으면 400 이다. 자리가 바뀌는 채널마다 `channel_reorder` 권한이
+  /// 없으면 403 이다.
+  Future<List<Channel>> reorderChannels(
+    int teamId,
+    List<int> orderedChannelIds,
+  ) async => [
+    for (final json in unwrapListPayload(
+      (await _dio.patch<String>(
+            '/teams/$teamId/channels/reorder',
+            data: {'orderedChannelIds': orderedChannelIds},
+          )).data ??
+          '',
+    ))
+      ChannelResponse.fromJson(json).toChannel(),
+  ];
+
   /// 채널 하나의 이름·설명과 속한 팀. 채널 화면 머리에 쓴다.
   Future<ChannelHeader> fetchChannelHeader(int channelId) async {
     final channel = ChannelResponse.fromJson(
