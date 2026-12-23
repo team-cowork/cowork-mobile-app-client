@@ -17,7 +17,8 @@ mixin _$ChannelResponse {
 
 /// 없으면 fromJson 이 던진다.
  int get id; String get name;/// 화면 종류. (예: TEXT, WEBHOOK, MEETING_NOTE)
- String? get viewType;/// 채널 설명. 채널 화면 머리에 보인다.
+ String? get viewType;/// 채널 종류. (TEXT, VOICE, DM) 채널 권한 목록을 고를 때 쓴다.
+ String? get type;/// 채널 설명. 채널 화면 머리에 보인다.
  String? get description;/// 채널이 속한 팀. DM 채널이면 없다.
  int? get teamId;/// 채널이 속한 프로젝트(카테고리). 속하지 않으면 null.
  int? get projectId;/// 초대된 사람만 볼 수 있는 채널인지.
@@ -35,16 +36,16 @@ $ChannelResponseCopyWith<ChannelResponse> get copyWith => _$ChannelResponseCopyW
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is ChannelResponse&&(identical(other.id, id) || other.id == id)&&(identical(other.name, name) || other.name == name)&&(identical(other.viewType, viewType) || other.viewType == viewType)&&(identical(other.description, description) || other.description == description)&&(identical(other.teamId, teamId) || other.teamId == teamId)&&(identical(other.projectId, projectId) || other.projectId == projectId)&&(identical(other.isPrivate, isPrivate) || other.isPrivate == isPrivate)&&(identical(other.position, position) || other.position == position));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is ChannelResponse&&(identical(other.id, id) || other.id == id)&&(identical(other.name, name) || other.name == name)&&(identical(other.viewType, viewType) || other.viewType == viewType)&&(identical(other.type, type) || other.type == type)&&(identical(other.description, description) || other.description == description)&&(identical(other.teamId, teamId) || other.teamId == teamId)&&(identical(other.projectId, projectId) || other.projectId == projectId)&&(identical(other.isPrivate, isPrivate) || other.isPrivate == isPrivate)&&(identical(other.position, position) || other.position == position));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hash(runtimeType,id,name,viewType,description,teamId,projectId,isPrivate,position);
+int get hashCode => Object.hash(runtimeType,id,name,viewType,type,description,teamId,projectId,isPrivate,position);
 
 @override
 String toString() {
-  return 'ChannelResponse(id: $id, name: $name, viewType: $viewType, description: $description, teamId: $teamId, projectId: $projectId, isPrivate: $isPrivate, position: $position)';
+  return 'ChannelResponse(id: $id, name: $name, viewType: $viewType, type: $type, description: $description, teamId: $teamId, projectId: $projectId, isPrivate: $isPrivate, position: $position)';
 }
 
 
@@ -55,7 +56,7 @@ abstract mixin class $ChannelResponseCopyWith<$Res>  {
   factory $ChannelResponseCopyWith(ChannelResponse value, $Res Function(ChannelResponse) _then) = _$ChannelResponseCopyWithImpl;
 @useResult
 $Res call({
- int id, String name, String? viewType, String? description, int? teamId, int? projectId, bool isPrivate, int? position
+ int id, String name, String? viewType, String? type, String? description, int? teamId, int? projectId, bool isPrivate, int? position
 });
 
 
@@ -72,11 +73,12 @@ class _$ChannelResponseCopyWithImpl<$Res>
 
 /// Create a copy of ChannelResponse
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? id = null,Object? name = null,Object? viewType = freezed,Object? description = freezed,Object? teamId = freezed,Object? projectId = freezed,Object? isPrivate = null,Object? position = freezed,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? id = null,Object? name = null,Object? viewType = freezed,Object? type = freezed,Object? description = freezed,Object? teamId = freezed,Object? projectId = freezed,Object? isPrivate = null,Object? position = freezed,}) {
   return _then(_self.copyWith(
 id: null == id ? _self.id : id // ignore: cast_nullable_to_non_nullable
 as int,name: null == name ? _self.name : name // ignore: cast_nullable_to_non_nullable
 as String,viewType: freezed == viewType ? _self.viewType : viewType // ignore: cast_nullable_to_non_nullable
+as String?,type: freezed == type ? _self.type : type // ignore: cast_nullable_to_non_nullable
 as String?,description: freezed == description ? _self.description : description // ignore: cast_nullable_to_non_nullable
 as String?,teamId: freezed == teamId ? _self.teamId : teamId // ignore: cast_nullable_to_non_nullable
 as int?,projectId: freezed == projectId ? _self.projectId : projectId // ignore: cast_nullable_to_non_nullable
@@ -167,10 +169,10 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( int id,  String name,  String? viewType,  String? description,  int? teamId,  int? projectId,  bool isPrivate,  int? position)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( int id,  String name,  String? viewType,  String? type,  String? description,  int? teamId,  int? projectId,  bool isPrivate,  int? position)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _ChannelResponse() when $default != null:
-return $default(_that.id,_that.name,_that.viewType,_that.description,_that.teamId,_that.projectId,_that.isPrivate,_that.position);case _:
+return $default(_that.id,_that.name,_that.viewType,_that.type,_that.description,_that.teamId,_that.projectId,_that.isPrivate,_that.position);case _:
   return orElse();
 
 }
@@ -188,10 +190,10 @@ return $default(_that.id,_that.name,_that.viewType,_that.description,_that.teamI
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( int id,  String name,  String? viewType,  String? description,  int? teamId,  int? projectId,  bool isPrivate,  int? position)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( int id,  String name,  String? viewType,  String? type,  String? description,  int? teamId,  int? projectId,  bool isPrivate,  int? position)  $default,) {final _that = this;
 switch (_that) {
 case _ChannelResponse():
-return $default(_that.id,_that.name,_that.viewType,_that.description,_that.teamId,_that.projectId,_that.isPrivate,_that.position);case _:
+return $default(_that.id,_that.name,_that.viewType,_that.type,_that.description,_that.teamId,_that.projectId,_that.isPrivate,_that.position);case _:
   throw StateError('Unexpected subclass');
 
 }
@@ -208,10 +210,10 @@ return $default(_that.id,_that.name,_that.viewType,_that.description,_that.teamI
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( int id,  String name,  String? viewType,  String? description,  int? teamId,  int? projectId,  bool isPrivate,  int? position)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( int id,  String name,  String? viewType,  String? type,  String? description,  int? teamId,  int? projectId,  bool isPrivate,  int? position)?  $default,) {final _that = this;
 switch (_that) {
 case _ChannelResponse() when $default != null:
-return $default(_that.id,_that.name,_that.viewType,_that.description,_that.teamId,_that.projectId,_that.isPrivate,_that.position);case _:
+return $default(_that.id,_that.name,_that.viewType,_that.type,_that.description,_that.teamId,_that.projectId,_that.isPrivate,_that.position);case _:
   return null;
 
 }
@@ -223,7 +225,7 @@ return $default(_that.id,_that.name,_that.viewType,_that.description,_that.teamI
 @JsonSerializable()
 
 class _ChannelResponse extends ChannelResponse {
-  const _ChannelResponse({required this.id, this.name = '', this.viewType, this.description, this.teamId, this.projectId, this.isPrivate = false, this.position}): super._();
+  const _ChannelResponse({required this.id, this.name = '', this.viewType, this.type, this.description, this.teamId, this.projectId, this.isPrivate = false, this.position}): super._();
   factory _ChannelResponse.fromJson(Map<String, dynamic> json) => _$ChannelResponseFromJson(json);
 
 /// 없으면 fromJson 이 던진다.
@@ -231,6 +233,8 @@ class _ChannelResponse extends ChannelResponse {
 @override@JsonKey() final  String name;
 /// 화면 종류. (예: TEXT, WEBHOOK, MEETING_NOTE)
 @override final  String? viewType;
+/// 채널 종류. (TEXT, VOICE, DM) 채널 권한 목록을 고를 때 쓴다.
+@override final  String? type;
 /// 채널 설명. 채널 화면 머리에 보인다.
 @override final  String? description;
 /// 채널이 속한 팀. DM 채널이면 없다.
@@ -255,16 +259,16 @@ Map<String, dynamic> toJson() {
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is _ChannelResponse&&(identical(other.id, id) || other.id == id)&&(identical(other.name, name) || other.name == name)&&(identical(other.viewType, viewType) || other.viewType == viewType)&&(identical(other.description, description) || other.description == description)&&(identical(other.teamId, teamId) || other.teamId == teamId)&&(identical(other.projectId, projectId) || other.projectId == projectId)&&(identical(other.isPrivate, isPrivate) || other.isPrivate == isPrivate)&&(identical(other.position, position) || other.position == position));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is _ChannelResponse&&(identical(other.id, id) || other.id == id)&&(identical(other.name, name) || other.name == name)&&(identical(other.viewType, viewType) || other.viewType == viewType)&&(identical(other.type, type) || other.type == type)&&(identical(other.description, description) || other.description == description)&&(identical(other.teamId, teamId) || other.teamId == teamId)&&(identical(other.projectId, projectId) || other.projectId == projectId)&&(identical(other.isPrivate, isPrivate) || other.isPrivate == isPrivate)&&(identical(other.position, position) || other.position == position));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hash(runtimeType,id,name,viewType,description,teamId,projectId,isPrivate,position);
+int get hashCode => Object.hash(runtimeType,id,name,viewType,type,description,teamId,projectId,isPrivate,position);
 
 @override
 String toString() {
-  return 'ChannelResponse(id: $id, name: $name, viewType: $viewType, description: $description, teamId: $teamId, projectId: $projectId, isPrivate: $isPrivate, position: $position)';
+  return 'ChannelResponse(id: $id, name: $name, viewType: $viewType, type: $type, description: $description, teamId: $teamId, projectId: $projectId, isPrivate: $isPrivate, position: $position)';
 }
 
 
@@ -275,7 +279,7 @@ abstract mixin class _$ChannelResponseCopyWith<$Res> implements $ChannelResponse
   factory _$ChannelResponseCopyWith(_ChannelResponse value, $Res Function(_ChannelResponse) _then) = __$ChannelResponseCopyWithImpl;
 @override @useResult
 $Res call({
- int id, String name, String? viewType, String? description, int? teamId, int? projectId, bool isPrivate, int? position
+ int id, String name, String? viewType, String? type, String? description, int? teamId, int? projectId, bool isPrivate, int? position
 });
 
 
@@ -292,11 +296,12 @@ class __$ChannelResponseCopyWithImpl<$Res>
 
 /// Create a copy of ChannelResponse
 /// with the given fields replaced by the non-null parameter values.
-@override @pragma('vm:prefer-inline') $Res call({Object? id = null,Object? name = null,Object? viewType = freezed,Object? description = freezed,Object? teamId = freezed,Object? projectId = freezed,Object? isPrivate = null,Object? position = freezed,}) {
+@override @pragma('vm:prefer-inline') $Res call({Object? id = null,Object? name = null,Object? viewType = freezed,Object? type = freezed,Object? description = freezed,Object? teamId = freezed,Object? projectId = freezed,Object? isPrivate = null,Object? position = freezed,}) {
   return _then(_ChannelResponse(
 id: null == id ? _self.id : id // ignore: cast_nullable_to_non_nullable
 as int,name: null == name ? _self.name : name // ignore: cast_nullable_to_non_nullable
 as String,viewType: freezed == viewType ? _self.viewType : viewType // ignore: cast_nullable_to_non_nullable
+as String?,type: freezed == type ? _self.type : type // ignore: cast_nullable_to_non_nullable
 as String?,description: freezed == description ? _self.description : description // ignore: cast_nullable_to_non_nullable
 as String?,teamId: freezed == teamId ? _self.teamId : teamId // ignore: cast_nullable_to_non_nullable
 as int?,projectId: freezed == projectId ? _self.projectId : projectId // ignore: cast_nullable_to_non_nullable

@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:cowork_app/feature/chat/data/model/requests/edit_message_request.dart';
 import 'package:cowork_app/feature/chat/data/model/requests/message_attachment_request.dart';
 import 'package:cowork_app/feature/chat/data/model/requests/send_message_request.dart';
+import 'package:cowork_app/feature/chat/data/model/requests/slash_command_request.dart';
 import 'package:cowork_app/feature/chat/data/repositories/message_repository.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -244,6 +245,29 @@ void main() {
         {'objectKey': 'chat-files/a'},
         {'objectKey': 'chat-files/b'},
       ],
+    });
+  });
+
+  test('이슈 커맨드는 github.issue.create 와 프로젝트·제목·본문을 보낸다', () async {
+    final server = _RecordingServer();
+
+    await _repository(server).runSlashCommand(
+      10,
+      SlashCommandRequest.githubIssue(projectId: 7, title: '버그', body: '본문'),
+    );
+    await _repository(server).runSlashCommand(
+      11,
+      SlashCommandRequest.githubIssue(projectId: 7, title: '본문 없음'),
+    );
+
+    expect(server.bodies['POST /chat/chat/channels/10/slash-commands'], {
+      'command': 'github.issue.create',
+      'payload': {'projectId': 7, 'title': '버그', 'body': '본문'},
+    });
+    // 본문이 없으면 필드를 빼서 보낸다.
+    expect(server.bodies['POST /chat/chat/channels/11/slash-commands'], {
+      'command': 'github.issue.create',
+      'payload': {'projectId': 7, 'title': '본문 없음'},
     });
   });
 

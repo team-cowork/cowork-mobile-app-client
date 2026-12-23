@@ -8,6 +8,7 @@ import 'package:cowork_app/feature/channel/data/repositories/channel_unread_repo
 import 'package:cowork_app/feature/notifications/data/repositories/notification_repository.dart';
 import 'package:cowork_app/feature/profile/data/repositories/profile_repository.dart';
 import 'package:cowork_app/feature/project/data/repositories/project_repository.dart';
+import 'package:cowork_app/feature/team/data/pending_invite.dart';
 import 'package:cowork_app/feature/team/data/repositories/team_repository.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
@@ -570,9 +571,11 @@ Widget chatTestApp(
   GoRouter? router,
   FakeChatSocket? socket,
   NotificationRepository? notifications,
+  PendingInvite? pendingInvite,
   ThemeData? theme,
 }) => MultiRepositoryProvider(
   providers: [
+    RepositoryProvider.value(value: pendingInvite ?? PendingInvite()),
     RepositoryProvider.value(value: teamRepositoryOf(server)),
     RepositoryProvider.value(value: channelRepositoryOf(server)),
     RepositoryProvider.value(value: profileRepositoryOf(server)),

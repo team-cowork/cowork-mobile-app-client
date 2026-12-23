@@ -15,7 +15,10 @@ T _$identity<T>(T value) => value;
 /// @nodoc
 mixin _$TeamRoleResponse {
 
- int get id; String get name;/// 권한 키(`manage_team` 등)별 허용 여부. 서버는 모든 키를 채워 보낸다.
+ int get id; String get name;/// `#RRGGBB`.
+ String get colorHex;/// 클수록 상위 역할.
+ int get priority;/// 활성 멤버 모두에게 자동으로 붙는 기본 역할(`@everyone`)인지.
+ bool get isDefault;/// 권한 키(`manage_team` 등)별 허용 여부. 서버는 모든 키를 채워 보낸다.
  Map<String, bool> get permissions;
 /// Create a copy of TeamRoleResponse
 /// with the given fields replaced by the non-null parameter values.
@@ -29,16 +32,16 @@ $TeamRoleResponseCopyWith<TeamRoleResponse> get copyWith => _$TeamRoleResponseCo
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is TeamRoleResponse&&(identical(other.id, id) || other.id == id)&&(identical(other.name, name) || other.name == name)&&const DeepCollectionEquality().equals(other.permissions, permissions));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is TeamRoleResponse&&(identical(other.id, id) || other.id == id)&&(identical(other.name, name) || other.name == name)&&(identical(other.colorHex, colorHex) || other.colorHex == colorHex)&&(identical(other.priority, priority) || other.priority == priority)&&(identical(other.isDefault, isDefault) || other.isDefault == isDefault)&&const DeepCollectionEquality().equals(other.permissions, permissions));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hash(runtimeType,id,name,const DeepCollectionEquality().hash(permissions));
+int get hashCode => Object.hash(runtimeType,id,name,colorHex,priority,isDefault,const DeepCollectionEquality().hash(permissions));
 
 @override
 String toString() {
-  return 'TeamRoleResponse(id: $id, name: $name, permissions: $permissions)';
+  return 'TeamRoleResponse(id: $id, name: $name, colorHex: $colorHex, priority: $priority, isDefault: $isDefault, permissions: $permissions)';
 }
 
 
@@ -49,7 +52,7 @@ abstract mixin class $TeamRoleResponseCopyWith<$Res>  {
   factory $TeamRoleResponseCopyWith(TeamRoleResponse value, $Res Function(TeamRoleResponse) _then) = _$TeamRoleResponseCopyWithImpl;
 @useResult
 $Res call({
- int id, String name, Map<String, bool> permissions
+ int id, String name, String colorHex, int priority, bool isDefault, Map<String, bool> permissions
 });
 
 
@@ -66,11 +69,14 @@ class _$TeamRoleResponseCopyWithImpl<$Res>
 
 /// Create a copy of TeamRoleResponse
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? id = null,Object? name = null,Object? permissions = null,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? id = null,Object? name = null,Object? colorHex = null,Object? priority = null,Object? isDefault = null,Object? permissions = null,}) {
   return _then(_self.copyWith(
 id: null == id ? _self.id : id // ignore: cast_nullable_to_non_nullable
 as int,name: null == name ? _self.name : name // ignore: cast_nullable_to_non_nullable
-as String,permissions: null == permissions ? _self.permissions : permissions // ignore: cast_nullable_to_non_nullable
+as String,colorHex: null == colorHex ? _self.colorHex : colorHex // ignore: cast_nullable_to_non_nullable
+as String,priority: null == priority ? _self.priority : priority // ignore: cast_nullable_to_non_nullable
+as int,isDefault: null == isDefault ? _self.isDefault : isDefault // ignore: cast_nullable_to_non_nullable
+as bool,permissions: null == permissions ? _self.permissions : permissions // ignore: cast_nullable_to_non_nullable
 as Map<String, bool>,
   ));
 }
@@ -156,10 +162,10 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( int id,  String name,  Map<String, bool> permissions)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( int id,  String name,  String colorHex,  int priority,  bool isDefault,  Map<String, bool> permissions)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _TeamRoleResponse() when $default != null:
-return $default(_that.id,_that.name,_that.permissions);case _:
+return $default(_that.id,_that.name,_that.colorHex,_that.priority,_that.isDefault,_that.permissions);case _:
   return orElse();
 
 }
@@ -177,10 +183,10 @@ return $default(_that.id,_that.name,_that.permissions);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( int id,  String name,  Map<String, bool> permissions)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( int id,  String name,  String colorHex,  int priority,  bool isDefault,  Map<String, bool> permissions)  $default,) {final _that = this;
 switch (_that) {
 case _TeamRoleResponse():
-return $default(_that.id,_that.name,_that.permissions);case _:
+return $default(_that.id,_that.name,_that.colorHex,_that.priority,_that.isDefault,_that.permissions);case _:
   throw StateError('Unexpected subclass');
 
 }
@@ -197,10 +203,10 @@ return $default(_that.id,_that.name,_that.permissions);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( int id,  String name,  Map<String, bool> permissions)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( int id,  String name,  String colorHex,  int priority,  bool isDefault,  Map<String, bool> permissions)?  $default,) {final _that = this;
 switch (_that) {
 case _TeamRoleResponse() when $default != null:
-return $default(_that.id,_that.name,_that.permissions);case _:
+return $default(_that.id,_that.name,_that.colorHex,_that.priority,_that.isDefault,_that.permissions);case _:
   return null;
 
 }
@@ -212,11 +218,17 @@ return $default(_that.id,_that.name,_that.permissions);case _:
 @JsonSerializable()
 
 class _TeamRoleResponse implements TeamRoleResponse {
-  const _TeamRoleResponse({required this.id, this.name = '', final  Map<String, bool> permissions = const {}}): _permissions = permissions;
+  const _TeamRoleResponse({required this.id, this.name = '', this.colorHex = '#99AAB5', this.priority = 0, this.isDefault = false, final  Map<String, bool> permissions = const {}}): _permissions = permissions;
   factory _TeamRoleResponse.fromJson(Map<String, dynamic> json) => _$TeamRoleResponseFromJson(json);
 
 @override final  int id;
 @override@JsonKey() final  String name;
+/// `#RRGGBB`.
+@override@JsonKey() final  String colorHex;
+/// 클수록 상위 역할.
+@override@JsonKey() final  int priority;
+/// 활성 멤버 모두에게 자동으로 붙는 기본 역할(`@everyone`)인지.
+@override@JsonKey() final  bool isDefault;
 /// 권한 키(`manage_team` 등)별 허용 여부. 서버는 모든 키를 채워 보낸다.
  final  Map<String, bool> _permissions;
 /// 권한 키(`manage_team` 등)별 허용 여부. 서버는 모든 키를 채워 보낸다.
@@ -240,16 +252,16 @@ Map<String, dynamic> toJson() {
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is _TeamRoleResponse&&(identical(other.id, id) || other.id == id)&&(identical(other.name, name) || other.name == name)&&const DeepCollectionEquality().equals(other._permissions, _permissions));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is _TeamRoleResponse&&(identical(other.id, id) || other.id == id)&&(identical(other.name, name) || other.name == name)&&(identical(other.colorHex, colorHex) || other.colorHex == colorHex)&&(identical(other.priority, priority) || other.priority == priority)&&(identical(other.isDefault, isDefault) || other.isDefault == isDefault)&&const DeepCollectionEquality().equals(other._permissions, _permissions));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hash(runtimeType,id,name,const DeepCollectionEquality().hash(_permissions));
+int get hashCode => Object.hash(runtimeType,id,name,colorHex,priority,isDefault,const DeepCollectionEquality().hash(_permissions));
 
 @override
 String toString() {
-  return 'TeamRoleResponse(id: $id, name: $name, permissions: $permissions)';
+  return 'TeamRoleResponse(id: $id, name: $name, colorHex: $colorHex, priority: $priority, isDefault: $isDefault, permissions: $permissions)';
 }
 
 
@@ -260,7 +272,7 @@ abstract mixin class _$TeamRoleResponseCopyWith<$Res> implements $TeamRoleRespon
   factory _$TeamRoleResponseCopyWith(_TeamRoleResponse value, $Res Function(_TeamRoleResponse) _then) = __$TeamRoleResponseCopyWithImpl;
 @override @useResult
 $Res call({
- int id, String name, Map<String, bool> permissions
+ int id, String name, String colorHex, int priority, bool isDefault, Map<String, bool> permissions
 });
 
 
@@ -277,11 +289,14 @@ class __$TeamRoleResponseCopyWithImpl<$Res>
 
 /// Create a copy of TeamRoleResponse
 /// with the given fields replaced by the non-null parameter values.
-@override @pragma('vm:prefer-inline') $Res call({Object? id = null,Object? name = null,Object? permissions = null,}) {
+@override @pragma('vm:prefer-inline') $Res call({Object? id = null,Object? name = null,Object? colorHex = null,Object? priority = null,Object? isDefault = null,Object? permissions = null,}) {
   return _then(_TeamRoleResponse(
 id: null == id ? _self.id : id // ignore: cast_nullable_to_non_nullable
 as int,name: null == name ? _self.name : name // ignore: cast_nullable_to_non_nullable
-as String,permissions: null == permissions ? _self._permissions : permissions // ignore: cast_nullable_to_non_nullable
+as String,colorHex: null == colorHex ? _self.colorHex : colorHex // ignore: cast_nullable_to_non_nullable
+as String,priority: null == priority ? _self.priority : priority // ignore: cast_nullable_to_non_nullable
+as int,isDefault: null == isDefault ? _self.isDefault : isDefault // ignore: cast_nullable_to_non_nullable
+as bool,permissions: null == permissions ? _self._permissions : permissions // ignore: cast_nullable_to_non_nullable
 as Map<String, bool>,
   ));
 }

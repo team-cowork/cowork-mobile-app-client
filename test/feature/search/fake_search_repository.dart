@@ -13,6 +13,9 @@ class FakeSearchRepository implements SearchRepository {
   /// `검색어|커서` → 응답.
   final messages = <String, Completer<SearchMessagePage>>{};
 
+  /// 프로젝트 메시지 검색. `프로젝트id|검색어|커서` → 응답.
+  final projectMessages = <String, Completer<SearchMessagePage>>{};
+
   @override
   Future<List<SearchChannelResult>> searchChannels({
     required int teamId,
@@ -31,6 +34,15 @@ class FakeSearchRepository implements SearchRepository {
     required String query,
     String? before,
   }) => messages.putIfAbsent('$query|$before', Completer.new).future;
+
+  @override
+  Future<SearchMessagePage> searchProjectMessages({
+    required int projectId,
+    required String query,
+    String? before,
+  }) => projectMessages
+      .putIfAbsent('$projectId|$query|$before', Completer.new)
+      .future;
 
   /// [query] 의 첫 검색을 셋 다 [channel] 하나만 있는 결과로 끝낸다.
   void completeAll(String query, {String? nextCursor}) {

@@ -18,6 +18,7 @@ class ChatMessage extends Equatable {
     this.upload,
     this.reactions = const [],
     this.pinned = false,
+    this.personId,
   });
 
   final String id;
@@ -41,6 +42,10 @@ class ChatMessage extends Equatable {
   /// 채널에 고정된 메시지인지.
   final bool pinned;
 
+  /// 사람이 보낸 메시지면 작성자 사용자 id. 웹훅·시스템 메시지는 null 이라 프로필을
+  /// 열지 않는다.
+  final int? personId;
+
   @override
   List<Object?> get props => [
     id,
@@ -53,5 +58,6 @@ class ChatMessage extends Equatable {
     upload,
     reactions,
     pinned,
+    personId,
   ];
 }

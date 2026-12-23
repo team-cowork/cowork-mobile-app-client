@@ -22,6 +22,9 @@ abstract class ChannelResponse with _$ChannelResponse {
     /// 화면 종류. (예: TEXT, WEBHOOK, MEETING_NOTE)
     String? viewType,
 
+    /// 채널 종류. (TEXT, VOICE, DM) 채널 권한 목록을 고를 때 쓴다.
+    String? type,
+
     /// 채널 설명. 채널 화면 머리에 보인다.
     String? description,
 

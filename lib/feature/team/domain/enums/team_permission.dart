@@ -9,6 +9,9 @@ enum TeamPermission {
   /// 팀 삭제.
   deleteTeam,
 
+  /// 역할 만들기·수정·삭제, 멤버에게 역할 주고 빼기.
+  manageRoles,
+
   /// 초대 코드 만들기·목록·무효화, 사람 바로 초대.
   manageInvites,
 

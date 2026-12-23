@@ -13,10 +13,22 @@ import '../../domain/search_result.dart';
 import '../blocs/search/search_bloc.dart';
 
 /// [teamId] 팀 안의 채널·사람·메시지를 찾는 화면.
+///
+/// [projectId] 를 주면 그 프로젝트의 메시지만 찾는다. 프로젝트 그룹 헤더의 검색
+/// 버튼으로 들어온다.
 class SearchView extends StatelessWidget {
-  const SearchView({required this.teamId, super.key});
+  const SearchView({
+    required this.teamId,
+    this.projectId,
+    this.projectName,
+    super.key,
+  });
 
   final int teamId;
+  final int? projectId;
+
+  /// 검색 범위 안내에 보일 프로젝트 이름. 없으면 `프로젝트` 로 쓴다.
+  final String? projectName;
 
   @override
   Widget build(BuildContext context) {
@@ -25,8 +37,15 @@ class SearchView extends StatelessWidget {
         context.read<SearchRepository>(),
         context.read<RecentSearchRepository>(),
         teamId: teamId,
+        projectId: projectId,
       )..add(const SearchStarted()),
-      child: const BaseScaffold(body: _SearchBody()),
+      child: BaseScaffold(
+        body: _SearchBody(
+          scopeLabel: projectId == null
+              ? null
+              : '${projectName ?? '프로젝트'} 안의 메시지만 찾아요.',
+        ),
+      ),
     );
   }
 }
@@ -36,7 +55,10 @@ class SearchView extends StatelessWidget {
 /// 검색창은 [BlocBuilder] 밖에 둔다. 안에 두면 결과가 로딩으로 바뀔 때마다 검색창이
 /// 새로 만들어져 입력 중인 글자가 지워진다.
 class _SearchBody extends StatefulWidget {
-  const _SearchBody();
+  const _SearchBody({this.scopeLabel});
+
+  /// 검색창 아래에 보일 검색 범위. 팀 전체를 찾으면 null 이다.
+  final String? scopeLabel;
 
   @override
   State<_SearchBody> createState() => _SearchBodyState();
@@ -104,6 +126,14 @@ class _SearchBodyState extends State<_SearchBody> {
             },
             onSubmitted: _search,
           ),
+          if (widget.scopeLabel case final scopeLabel?)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.s16),
+              child: Text(
+                scopeLabel,
+                style: AppFont.subtextS.copyWith(color: AppColors.neutral300),
+              ),
+            ),
           Expanded(
             child: BlocListener<SearchBloc, SearchState>(
               listenWhen: (previous, current) =>
@@ -122,6 +152,7 @@ class _SearchBodyState extends State<_SearchBody> {
                     ),
                     child: _SearchResults(
                       state: state,
+                      sections: context.read<SearchBloc>().sections,
                       onTapTerm: (term) {
                         _controller.text = term;
                         _search(term);
@@ -146,12 +177,16 @@ class _SearchBodyState extends State<_SearchBody> {
 class _SearchResults extends StatelessWidget {
   const _SearchResults({
     required this.state,
+    required this.sections,
     required this.onTapTerm,
     required this.onRetry,
     required this.onRetryMoreMessages,
   });
 
   final SearchState state;
+
+  /// 이 화면이 찾는 섹션. 결과 없음은 이 섹션들이 모두 비었을 때만 보인다.
+  final List<SearchSection> sections;
   final ValueChanged<String> onTapTerm;
 
   /// 실패한 섹션의 `다시 시도`. 그 섹션만 다시 찾는다.
@@ -163,13 +198,19 @@ class _SearchResults extends StatelessWidget {
     final channels = state.channels;
     final people = state.people;
     final messages = state.messages;
-    final nothingFound =
-        channels is AsyncSuccess<List<SearchChannelResult>> &&
-        channels.data.isEmpty &&
-        people is AsyncSuccess<List<SearchPersonResult>> &&
-        people.data.isEmpty &&
-        messages is AsyncSuccess<SearchMessagePage> &&
-        messages.data.messages.isEmpty;
+    final nothingFound = sections.every(
+      (section) => switch (section) {
+        SearchSection.channels =>
+          channels is AsyncSuccess<List<SearchChannelResult>> &&
+              channels.data.isEmpty,
+        SearchSection.people =>
+          people is AsyncSuccess<List<SearchPersonResult>> &&
+              people.data.isEmpty,
+        SearchSection.messages =>
+          messages is AsyncSuccess<SearchMessagePage> &&
+              messages.data.messages.isEmpty,
+      },
+    );
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
