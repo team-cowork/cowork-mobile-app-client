@@ -80,6 +80,20 @@ void main() {
     expect(rowTaps, 0);
   });
 
+  testWidgets('대표 이미지는 누르기 전에는 요청하지 않는다', (tester) async {
+    await pumpRow(tester, [
+      const ChatEmbed(
+        url: 'https://example.com/a',
+        title: '제목',
+        imageUrl: 'https://example.com/a.png',
+      ),
+    ]);
+
+    // Image 위젯이 없으면 주소로 나가는 요청도 없다.
+    expect(find.byType(Image), findsNothing);
+    expect(find.text('이미지 보기'), findsOneWidget);
+  });
+
   testWidgets('대표 이미지를 받지 못하면 자리를 남기지 않는다', (tester) async {
     const plain = ChatEmbed(url: 'https://example.com/a', title: '제목');
     await pumpRow(tester, [plain]);
@@ -92,6 +106,8 @@ void main() {
         imageUrl: 'https://example.com/a.png',
       ),
     ]);
+    await tester.tap(find.text('이미지 보기'));
+    await tester.pump();
     // 테스트의 HTTP 는 늘 400 이라 이미지를 받지 못한다.
     await tester.runAsync(() => Future<void>.delayed(Duration.zero));
     await tester.pumpAndSettle();
