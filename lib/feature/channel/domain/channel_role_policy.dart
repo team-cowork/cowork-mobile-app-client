@@ -20,6 +20,9 @@ class ChannelRolePolicy extends Equatable {
   /// 이 채널에서 덮어쓴 권한. true 는 허용, false 는 거부. 없는 키는 [basePermissions] 를 따른다.
   final Map<String, bool> overrides;
 
+  /// 관리자 역할인지. 서버는 채널에서 덮어쓴 값과 관계없이 모든 권한을 허용한다.
+  bool get isAdministrator => basePermissions['administrator'] == true;
+
   PermissionOverride overrideOf(String key) =>
       PermissionOverride.of(overrides[key]);
 

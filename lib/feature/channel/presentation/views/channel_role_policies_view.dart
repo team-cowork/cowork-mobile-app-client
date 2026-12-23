@@ -88,7 +88,9 @@ class ChannelRolePoliciesView extends StatelessWidget {
                                 SettingsTile(
                                   label: role.roleName,
                                   trailing: SettingsTrailingValue(
-                                    value: role.overrides.isEmpty
+                                    value: role.isAdministrator
+                                        ? '모두 허용'
+                                        : role.overrides.isEmpty
                                         ? '기본'
                                         : '${role.overrides.length}개 변경',
                                   ),
@@ -197,6 +199,14 @@ class _RolePolicyBody extends StatelessWidget {
         AppSpacing.s16,
       ),
       children: [
+        if (role.isAdministrator)
+          Padding(
+            padding: const EdgeInsets.only(bottom: AppSpacing.s16),
+            child: Text(
+              '관리자 역할은 채널 권한 제한을 받지 않아 모든 권한이 늘 허용돼요.',
+              style: AppFont.subtextM.copyWith(color: AppColors.neutral300),
+            ),
+          ),
         for (final group in groups)
           Padding(
             padding: const EdgeInsets.only(bottom: 20),
@@ -206,12 +216,13 @@ class _RolePolicyBody extends StatelessWidget {
                 for (final permission in group.permissions)
                   _PermissionRow(
                     permission: permission,
-                    value: role.overrideOf(permission.key),
-                    // 관리자 역할은 채널 권한 제한을 받지 않아 모든 권한이 허용이다.
+                    value: role.isAdministrator
+                        ? PermissionOverride.allow
+                        : role.overrideOf(permission.key),
                     roleAllows:
-                        role.basePermissions[permission.key] == true ||
-                        role.basePermissions['administrator'] == true,
-                    enabled: !saving,
+                        role.isAdministrator ||
+                        role.basePermissions[permission.key] == true,
+                    enabled: !saving && !role.isAdministrator,
                     onChanged: (value) => bloc.add(
                       ChannelRolePoliciesEvent.overrideChanged(
                         roleId: role.roleId,
