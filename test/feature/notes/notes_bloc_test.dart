@@ -4,6 +4,7 @@ import 'package:cowork_app/core/utils/async_state.dart';
 import 'package:cowork_app/feature/notes/data/repositories/notes_repository.dart';
 import 'package:cowork_app/feature/notes/domain/note.dart';
 import 'package:cowork_app/feature/notes/presentation/blocs/notes/notes_bloc.dart';
+import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 /// 조회·삭제마다 completer 를 하나씩 내주고, 언제 어떤 결과로 끝낼지는 테스트가
@@ -130,6 +131,47 @@ void main() {
     expect(states, isEmpty);
     expect(_titles(bloc.state), ['처음']);
     expect(failures, ['회의록 목록을 새로 고치지 못했어요.']);
+  });
+
+  group('채널 하나의 회의록을 다시 읽다', () {
+    DioException failureOf(int status) {
+      final options = RequestOptions();
+      return DioException(
+        requestOptions: options,
+        response: Response<String>(requestOptions: options, statusCode: status),
+      );
+    }
+
+    Future<NotesState> refreshFailing(int status, {int? channelId}) async {
+      final bloc = NotesBloc(repository, channelId: channelId);
+      addTearDown(bloc.close);
+      bloc.add(const NotesRequested());
+      await pumpEventQueue();
+      repository.calls.last.complete([_note('처음')]);
+      await pumpEventQueue();
+      bloc.add(const NotesRequested());
+      await pumpEventQueue();
+      repository.calls.last.completeError(failureOf(status));
+      await pumpEventQueue();
+      return bloc.state;
+    }
+
+    for (final status in [403, 404]) {
+      test('$status 로 거절되면 보던 목록을 버린다', () async {
+        expect(
+          await refreshFailing(status, channelId: 11),
+          isA<AsyncFailure<List<Note>>>(),
+        );
+      });
+    }
+
+    test('일시적으로 실패하면 보던 목록을 둔다', () async {
+      expect(_titles(await refreshFailing(500, channelId: 11)), ['처음']);
+    });
+
+    test('여러 채널을 모으는 회의록 탭은 거절돼도 목록을 둔다', () async {
+      expect(_titles(await refreshFailing(403)), ['처음']);
+    });
   });
 
   test('겹친 다시 읽기가 모두 실패해도 마지막 조회만 알린다', () async {

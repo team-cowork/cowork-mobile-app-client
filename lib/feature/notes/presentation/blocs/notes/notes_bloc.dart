@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:dio/dio.dart';
 import 'package:equatable/equatable.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
@@ -50,6 +51,8 @@ class NotesBloc extends Bloc<NotesEvent, NotesState> {
   /// 목록이 통째로 다시 그려져 스크롤 위치를 잃는다. 같은 이유로 다시 읽기에
   /// 실패해도 보던 목록은 그대로 두고, 대신 [failures] 로 한 번 알린다. 알리지
   /// 않으면 상세에서 고치고 돌아왔을 때 옛 제목이 남아 저장이 안 된 것처럼 보인다.
+  /// 단, 이 채널을 더 볼 수 없다고 서버가 답하면(403·404) 목록을 버린다. 남겨 두면
+  /// 권한이 사라진 회의록을 계속 열고 공유할 수 있다.
   ///
   /// [NotesRequested.done] 은 결과를 화면에 내든, 더 새 조회에 밀려 버리든 이 조회가
   /// 끝나면 완료한다.
@@ -71,7 +74,7 @@ class NotesBloc extends Bloc<NotesEvent, NotesState> {
       // 더 늦게 보낸 조회가 있으면 그쪽 결과만 낸다. 기다리는 사이 셸이 내려가
       // 닫혔으면 [failures] 도 닫혀 있어 알릴 화면이 없다.
       if (request != _latest || isClosed) return;
-      if (refreshing) {
+      if (refreshing && !_accessDenied(e)) {
         _failures.add(failureMessageOf(e) ?? '회의록 목록을 새로 고치지 못했어요.');
         return;
       }
@@ -80,6 +83,13 @@ class NotesBloc extends Bloc<NotesEvent, NotesState> {
       event.done?.complete();
     }
   }
+
+  /// 채널 하나를 볼 때 그 채널의 접근이 거절됐거나 채널이 지워졌는지. 여러 채널을 모으는
+  /// 회의록 탭은 채널 하나의 거절로 목록을 버리지 않는다.
+  bool _accessDenied(Object error) =>
+      channelId != null &&
+      error is DioException &&
+      const {403, 404}.contains(error.response?.statusCode);
 
   /// 목록에서 먼저 빼고 서버에 지운다(낙관적 업데이트). 실패하면 원래 자리에
   /// 되돌리고 [failures] 로 알린다.
