@@ -13,6 +13,7 @@ import '../../../../shared/widgets/settings_tile.dart';
 import '../../../profile/data/repositories/profile_repository.dart';
 import '../../../setting/data/preference_repository.dart';
 import '../../../setting/domain/enums/notification_level.dart';
+import '../../../team/data/repositories/team_repository.dart';
 import '../../../team/presentation/widgets/team_action_dialog.dart';
 import '../../data/repositories/channel_repository.dart';
 import '../../domain/channel_member.dart';
@@ -41,6 +42,7 @@ class ChannelSettingsView extends StatelessWidget {
         channelRepository: context.read<ChannelRepository>(),
         preferenceRepository: context.read<PreferenceRepository>(),
         profileRepository: context.read<ProfileRepository>(),
+        teamRepository: context.read<TeamRepository>(),
       )..add(const ChannelSettingsEvent.requested()),
       errorTitle: '채널 설정을 불러오지 못했어요',
       onRetry: (context) => context.read<ChannelSettingsBloc>().add(
@@ -173,6 +175,18 @@ class ChannelSettingsView extends StatelessWidget {
                           ],
                         ),
                         SettingsSection(
+                          title: '연동',
+                          children: [
+                            SettingsTile(
+                              label: '웹훅',
+                              trailing: _chevron,
+                              onTap: () => context.push(
+                                '/chat/channel/$channelId/settings/webhooks',
+                              ),
+                            ),
+                          ],
+                        ),
+                        SettingsSection(
                           title: '멤버',
                           children: [
                             SettingsTile(
@@ -191,6 +205,15 @@ class ChannelSettingsView extends StatelessWidget {
                                 '/chat/channel/$channelId/members',
                               ),
                             ),
+                            // 역할별 채널 권한. 역할을 다룰 수 있는 사람에게만 보인다.
+                            if (settings.canManageRoles)
+                              SettingsTile(
+                                label: '권한',
+                                trailing: _chevron,
+                                onTap: () => context.push(
+                                  '/chat/channel/$channelId/permissions',
+                                ),
+                              ),
                           ],
                         ),
                         SettingsSection(

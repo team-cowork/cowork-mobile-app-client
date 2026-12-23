@@ -1,6 +1,7 @@
 import 'package:json_annotation/json_annotation.dart';
 
 import '../../../../core/network/chat_socket.dart';
+import '../../../channel/data/model/responses/thread_response.dart';
 import 'responses/message_response.dart';
 
 /// 채널 대화 화면이 반영할 소켓 이벤트.
@@ -25,6 +26,8 @@ sealed class MessageSocketEvent {
       'message:reaction:removed' => _reaction(data, added: false),
       'message:pinned' => _pin(data, pinned: true),
       'message:unpinned' => _pin(data, pinned: false),
+      'thread:created' || 'thread:updated' => _thread(data),
+      'thread:rejected' => _threadRejected(data),
       'channel:deleted' when data['channelId'] is int => ChannelAccessLost(
         channelId: data['channelId'] as int,
         reason: ChannelAccessLostReason.deleted,
@@ -80,6 +83,41 @@ sealed class MessageSocketEvent {
       PinChanged(messageId: messageId, channelId: channelId, pinned: pinned),
     _ => null,
   };
+
+  static ThreadChanged? _thread(Map<String, dynamic> data) => switch (data) {
+    {
+      'id': final int id,
+      'channelId': final int channelId,
+      'name': final String name,
+      'parentMessageId': final String parentMessageId,
+      'isArchived': final bool isArchived,
+    } =>
+      ThreadChanged(
+        ThreadResponse(
+          id: id,
+          channelId: channelId,
+          name: name,
+          parentMessageId: parentMessageId,
+          isArchived: isArchived,
+        ),
+      ),
+    _ => null,
+  };
+
+  static ThreadRejected? _threadRejected(Map<String, dynamic> data) =>
+      switch (data) {
+        {
+          'id': final int id,
+          'channelId': final int channelId,
+          'parentMessageId': final String parentMessageId,
+        } =>
+          ThreadRejected(
+            id: id,
+            channelId: channelId,
+            parentMessageId: parentMessageId,
+          ),
+        _ => null,
+      };
 }
 
 /// 새 메시지가 저장됐다. (`message`)
@@ -146,6 +184,33 @@ final class PinChanged extends MessageSocketEvent {
   final String messageId;
   final int channelId;
   final bool pinned;
+}
+
+/// 스레드가 확정됐거나 이름·보관 여부가 바뀌었다. (`thread:created` /
+/// `thread:updated`)
+///
+/// 채널을 읽을 수 있는 사람에게 온다. 서버는 만든 스레드를 바로 확정하지 않고, 부모
+/// 메시지를 확인한 뒤 확정되면 `thread:created` 를 보낸다. 받는 쪽은 둘을 똑같이
+/// 반영한다.
+final class ThreadChanged extends MessageSocketEvent {
+  const ThreadChanged(this.thread);
+
+  final ThreadResponse thread;
+}
+
+/// 만든 스레드가 거부돼 지워졌다. (`thread:rejected`)
+///
+/// 부모 메시지가 그 채널에 없거나 답글이면 거부된다. 스레드를 만든 사람에게만 온다.
+final class ThreadRejected extends MessageSocketEvent {
+  const ThreadRejected({
+    required this.id,
+    required this.channelId,
+    required this.parentMessageId,
+  });
+
+  final int id;
+  final int channelId;
+  final String parentMessageId;
 }
 
 enum ChannelAccessLostReason { deleted, revoked, leftTeam }

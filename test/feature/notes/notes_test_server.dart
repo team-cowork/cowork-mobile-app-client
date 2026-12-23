@@ -510,42 +510,46 @@ Widget notesRouterTestApp(GoRouter router, FakeNotesServer server) =>
 
 /// 회의록 기능의 라우트를 모두 단 go_router. app_router.dart 와 같은 경로다.
 ///
-/// [pickFile]·[openUrl] 을 주면 기기 파일 선택 창·외부 앱 대신 그것을 쓴다.
-GoRouter notesTestRouter({NoteFilePicker? pickFile, UrlOpener? openUrl}) =>
-    GoRouter(
-      initialLocation: '/',
-      routes: [
-        GoRoute(path: '/', builder: (context, state) => const NotesView()),
-        GoRoute(
-          path: '/notes/detail',
-          builder: (context, state) => NoteDetailView(
-            note: state.extra! as Note,
-            openUrl: openUrl ?? (_) async => true,
-          ),
-        ),
-        GoRoute(
-          path: '/notes/edit',
-          builder: (context, state) => NoteEditView(
-            note: state.extra! as Note,
-            pickFile: pickFile ?? () async => null,
-          ),
-        ),
-        GoRoute(
-          path: '/notes/new',
-          builder: (context, state) => NoteEditView.create(
-            draft: state.extra! as NoteDraft,
-            pickFile: pickFile ?? () async => null,
-          ),
-        ),
-        GoRoute(
-          path: '/notes/templates',
-          builder: (context, state) =>
-              NoteTemplatesView(channelId: state.extra as int?),
-        ),
-        GoRoute(
-          path: '/notes/templates/edit',
-          builder: (context, state) =>
-              NoteTemplateEditView(template: state.extra! as NoteTemplate),
-        ),
-      ],
-    );
+/// [pickFile]·[openUrl] 을 주면 기기 파일 선택 창·외부 앱 대신 그것을 쓴다. [home] 을
+/// 주면 회의록 탭 대신 그 화면에서 시작한다(회의록 채널 화면 등).
+GoRouter notesTestRouter({
+  NoteFilePicker? pickFile,
+  UrlOpener? openUrl,
+  Widget home = const NotesView(),
+}) => GoRouter(
+  initialLocation: '/',
+  routes: [
+    GoRoute(path: '/', builder: (context, state) => home),
+    GoRoute(
+      path: '/notes/detail',
+      builder: (context, state) => NoteDetailView(
+        note: state.extra! as Note,
+        openUrl: openUrl ?? (_) async => true,
+      ),
+    ),
+    GoRoute(
+      path: '/notes/edit',
+      builder: (context, state) => NoteEditView(
+        note: state.extra! as Note,
+        pickFile: pickFile ?? () async => null,
+      ),
+    ),
+    GoRoute(
+      path: '/notes/new',
+      builder: (context, state) => NoteEditView.create(
+        draft: state.extra! as NoteDraft,
+        pickFile: pickFile ?? () async => null,
+      ),
+    ),
+    GoRoute(
+      path: '/notes/templates',
+      builder: (context, state) =>
+          NoteTemplatesView(channelId: state.extra as int?),
+    ),
+    GoRoute(
+      path: '/notes/templates/edit',
+      builder: (context, state) =>
+          NoteTemplateEditView(template: state.extra! as NoteTemplate),
+    ),
+  ],
+);

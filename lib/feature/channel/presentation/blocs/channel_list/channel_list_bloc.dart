@@ -1,7 +1,7 @@
 import 'dart:async';
 
 import 'package:equatable/equatable.dart';
-import 'package:flutter/foundation.dart' show mapEquals;
+import 'package:flutter/foundation.dart' show listEquals, mapEquals;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
@@ -71,6 +71,7 @@ class ChannelListBloc extends Bloc<ChannelListEvent, ChannelListState> {
     on<ChannelListTeamCreated>(_onTeamCreated);
     on<ChannelListChannelAdded>(_onChannelAdded);
     on<ChannelListProjectAdded>(_onProjectAdded);
+    on<ChannelListReorderRequested>(_onReorderRequested);
     on<ChannelListTeamLeft>((event, emit) => _leaveTeam(event.teamId, emit));
     on<ChannelListTeamsRefreshed>(_onTeamsRefreshed);
     on<ChannelListProjectsRefreshed>((event, emit) => _projectsChanged(emit));
@@ -289,6 +290,214 @@ class ChannelListBloc extends Bloc<ChannelListEvent, ChannelListState> {
       event.project,
     ];
     _editChannels(emit, (channels) => channels);
+  }
+
+  /// 순서 편집 결과를 화면에 먼저 반영하고 서버에 저장한다. 실패하면 되돌린다.
+  ///
+  /// 프로젝트와 채널은 API 가 따로라 바뀐 쪽만 보낸다. 둘 다 바뀌었으면 함께 보내고,
+  /// 한쪽만 실패하면 그쪽만 되돌린다.
+  ///
+  /// 편집 화면을 연 때([ChannelListReorderRequested.before])와 같은 부분은 사용자가
+  /// 손대지 않은 것이라 보내지 않는다. 그 사이 다른 사람이 바꾼 순서를 옛 순서로
+  /// 되돌리거나, 권한 없는 그룹까지 옮겨 403 이 나지 않게 하려는 것이다.
+  Future<void> _onReorderRequested(
+    ChannelListReorderRequested event,
+    Emitter<ChannelListState> emit,
+  ) async {
+    String? failure;
+    try {
+      final teamId = event.teamId;
+      if (state is! AsyncSuccess<ChannelListData> || teamId != _teamId) {
+        // 편집하는 사이 팀을 옮겼거나 목록을 다시 읽는 중이다.
+        failure = '목록이 바뀌어 저장하지 않았어요. 다시 시도해 주세요.';
+        return;
+      }
+      List<int> projectIdsOf(List<ChannelGroup> groups) => [
+        for (final group in groups) ?group.projectId,
+      ];
+      List<String> channelIdsOf(ChannelGroup group) => [
+        for (final channel in group.channels) channel.id,
+      ];
+      final before = {
+        for (final group in event.before) group.projectId: channelIdsOf(group),
+      };
+      final editedGroups = [
+        for (final group in event.after)
+          if (!listEquals(channelIdsOf(group), before[group.projectId])) group,
+      ];
+      final failures = await Future.wait([
+        if (!listEquals(projectIdsOf(event.before), projectIdsOf(event.after)))
+          _reorderProjects(teamId, event.after, emit),
+        if (editedGroups.isNotEmpty)
+          _reorderChannels(teamId, editedGroups, emit),
+      ]);
+      failure = failures.nonNulls.firstOrNull;
+    } finally {
+      // 예상 못 한 오류로 끝나도 화면이 기다리다 멈추지 않게 한다.
+      event.done?.complete(failure);
+    }
+  }
+
+  /// [groups] 의 프로젝트 순서로 바꾼다. 바뀐 게 없으면 보내지 않는다.
+  ///
+  /// 편집 화면이 열린 사이 프로젝트가 생기거나 지워졌을 수 있다. 서버는 볼 수 있는
+  /// 프로젝트 id 를 빠짐없이 받아야 하므로, 지금 목록에 없는 것은 빼고 편집 화면에
+  /// 없던 것은 끝에 그대로 둔다. 실패하면 사용자 문구를, 성공하면 null 을 준다.
+  Future<String?> _reorderProjects(
+    int teamId,
+    List<ChannelGroup> groups,
+    Emitter<ChannelListState> emit,
+  ) async {
+    final previous = _projects;
+    final byId = {for (final project in previous) project.id: project};
+    final editedIds = <int>{
+      for (final group in groups)
+        if (group.projectId case final id? when byId.containsKey(id)) id,
+    };
+    final next = [
+      for (final id in editedIds) byId[id]!,
+      for (final project in previous)
+        if (!editedIds.contains(project.id)) project,
+    ];
+    if (listEquals(next, previous)) return null;
+
+    // 이 순서보다 먼저 시작한 읽기가 늦게 와서 옛 순서로 덮지 않게 한다.
+    _projectsRequest++;
+    _projects = next;
+    _editChannels(emit, (channels) => channels);
+    try {
+      await _projectRepository.reorderProjects(teamId, [
+        for (final project in next) project.id,
+      ]);
+      // 서버가 옮긴 프로젝트마다 `project:updated` 를 보내 목록을 다시 읽으므로 응답은
+      // 따로 반영하지 않는다.
+      return null;
+    } catch (e, s) {
+      Logger.e('프로젝트 순서 저장 실패', tag: 'Chat', error: e, stackTrace: s);
+      // 그 사이 다시 읽었으면 그 목록이 서버 순서라 그대로 둔다.
+      if (!isClosed && teamId == _teamId && identical(_projects, next)) {
+        _projects = previous;
+        _editChannels(emit, (channels) => channels);
+      }
+      return _reorderFailureOf(e);
+    }
+  }
+
+  /// [groups] 의 그룹별 채널 순서로 바꾼다. 바뀐 게 없으면 보내지 않는다.
+  ///
+  /// 그룹 안에서만 순서를 바꾸므로 각 그룹 채널이 팀 전체 목록에서 차지하던 자리끼리만
+  /// 섞는다. 그룹 순서대로 펼쳐 다시 매기면 손대지 않은 그룹의 채널까지 자리가 바뀌어,
+  /// 그 채널의 재정렬 권한이 없을 때 403 이 나기 때문이다.
+  ///
+  /// 서버처럼 원래 자리 값(position)을 새 순서에 다시 나눠 준다. 저장을 기다리는 사이
+  /// `channel:updated` 가 와도 같은 기준으로 정렬되게 하려는 것이다.
+  Future<String?> _reorderChannels(
+    int teamId,
+    List<ChannelGroup> groups,
+    Emitter<ChannelListState> emit,
+  ) async {
+    final previous = _channels;
+    final byId = {for (final channel in previous) channel.id: channel};
+    // 지금 홈에서 묶이는 그룹. [_groupsOf] 와 같은 기준이다.
+    final known = {for (final project in _projects) project.id};
+    int? groupKeyOf(Channel channel) =>
+        known.contains(channel.projectId) ? channel.projectId : null;
+    // 편집 화면이 열린 사이 지워졌거나 다른 그룹으로 옮겨 간 채널은 빼고, 지금도 그
+    // 그룹에 있는 채널만 그 그룹 자리끼리 섞는다.
+    final groupOf = <String, int>{};
+    for (final (index, group) in groups.indexed) {
+      for (final channel in group.channels) {
+        final current = byId[channel.id];
+        if (current != null && groupKeyOf(current) == group.projectId) {
+          groupOf.putIfAbsent(channel.id, () => index);
+        }
+      }
+    }
+    // 그룹마다 편집한 순서. 같은 채널이 두 번 와도 한 번만 센다.
+    final orders = [
+      for (final (index, group) in groups.indexed)
+        <String>{
+          for (final channel in group.channels)
+            if (groupOf[channel.id] == index) channel.id,
+        }.toList(),
+    ];
+    final taken = List.filled(groups.length, 0);
+    final reordered = [
+      for (final channel in previous)
+        switch (groupOf[channel.id]) {
+          final index? => byId[orders[index][taken[index]++]]!,
+          null => channel,
+        },
+    ];
+    if (listEquals(reordered, previous)) return null;
+
+    final slots = [for (final channel in previous) ?channel.position]..sort();
+    final next = slots.length == previous.length
+        ? [
+            for (final (index, channel) in reordered.indexed)
+              _withPosition(channel, slots[index]),
+          ]
+        : reordered;
+    _editChannels(emit, (channels) => next);
+    try {
+      await _channelRepository.reorderChannels(teamId, [
+        for (final channel in next) int.parse(channel.id),
+      ]);
+      return null;
+    } catch (e, s) {
+      Logger.e('채널 순서 저장 실패', tag: 'Chat', error: e, stackTrace: s);
+      if (!isClosed && teamId == _teamId) {
+        _editChannels(
+          emit,
+          (channels) => identical(channels, next)
+              ? previous
+              : _restorePositions(channels, previous),
+        );
+      }
+      return _reorderFailureOf(e);
+    }
+  }
+
+  /// [channels] 의 자리 값을 [previous] 의 것으로 되돌리고 다시 정렬한다.
+  ///
+  /// 저장을 기다리는 사이 소켓으로 바뀐 채널은 살리고 순서만 서버 것으로 돌린다.
+  static List<Channel> _restorePositions(
+    List<Channel> channels,
+    List<Channel> previous,
+  ) {
+    final positionOf = {
+      for (final channel in previous) channel.id: channel.position,
+    };
+    return _byPosition([
+      for (final channel in channels)
+        positionOf.containsKey(channel.id)
+            ? _withPosition(channel, positionOf[channel.id])
+            : channel,
+    ]);
+  }
+
+  static String _reorderFailureOf(Object error) =>
+      failureMessageOf(error) ?? '잠시 후 다시 시도해 주세요.';
+
+  static Channel _withPosition(Channel channel, int? position) => Channel(
+    id: channel.id,
+    name: channel.name,
+    type: channel.type,
+    projectId: channel.projectId,
+    position: position,
+  );
+
+  /// 자리 값(position) 순으로 정렬한다. 값이 같으면 원래 순서를 지킨다.
+  ///
+  /// 하나라도 값이 없으면 기준이 없어 그대로 둔다.
+  static List<Channel> _byPosition(List<Channel> channels) {
+    if (channels.any((channel) => channel.position == null)) return channels;
+    final indexed = channels.indexed.toList()
+      ..sort((a, b) {
+        final byPosition = a.$2.position!.compareTo(b.$2.position!);
+        return byPosition != 0 ? byPosition : a.$1.compareTo(b.$1);
+      });
+    return [for (final (_, channel) in indexed) channel];
   }
 
   Future<void> _onSocketEvent(
@@ -553,19 +762,22 @@ class ChannelListBloc extends Bloc<ChannelListEvent, ChannelListState> {
     _editChannels(emit, (channels) => channels);
   }
 
-  /// 같은 id 가 있으면 그 자리에서 바꾸고, 없으면 끝에 붙인다.
+  /// 같은 id 가 있으면 그 자리에서 바꾸고, 없으면 끝에 붙인 뒤 자리 값 순으로 놓는다.
   ///
   /// 내가 만든 채널은 시트 결과와 `channel:created` 이벤트로 두 번 오므로 id 로
-  /// 하나만 남긴다.
+  /// 하나만 남긴다. 다른 사람이 순서를 바꾸면 옮겨진 채널마다 새 자리 값을 실은
+  /// `channel:updated` 가 와서, 다시 정렬해야 그 순서가 보인다.
   void _upsert(Channel channel, Emitter<ChannelListState> emit) =>
       _editChannels(
         emit,
-        (channels) => channels.any((other) => other.id == channel.id)
-            ? [
-                for (final other in channels)
-                  other.id == channel.id ? channel : other,
-              ]
-            : [...channels, channel],
+        (channels) => _byPosition(
+          channels.any((other) => other.id == channel.id)
+              ? [
+                  for (final other in channels)
+                    other.id == channel.id ? channel : other,
+                ]
+              : [...channels, channel],
+        ),
       );
 
   /// 내가 [teamId] 팀에서 빠졌다. 보던 팀이면 다른 팀으로 옮긴다.

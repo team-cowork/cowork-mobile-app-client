@@ -26,6 +26,18 @@ sealed class ChannelListEvent extends Equatable {
   const factory ChannelListEvent.projectsRefreshed() =
       ChannelListProjectsRefreshed;
 
+  /// [teamId] 팀 순서 편집 화면에서 [before] 를 [after] 순서로 바꾸고 `완료` 를 눌렀다.
+  ///
+  /// 그룹은 프로젝트 그룹 순서와 그룹마다의 채널 순서다. 화면을 먼저 바꾸고 서버에
+  /// 저장한다. [done] 은 저장이 끝나면 성공이면 null, 실패면 사용자 문구로 완료된다.
+  /// 실패하면 화면을 되돌린다.
+  const factory ChannelListEvent.reorderRequested({
+    required int teamId,
+    required List<ChannelGroup> before,
+    required List<ChannelGroup> after,
+    Completer<String?>? done,
+  }) = ChannelListReorderRequested;
+
   /// 내가 [teamId] 팀에서 나갔다(팀 나가기 성공). 보던 팀이면 다른 팀으로 옮긴다.
   const factory ChannelListEvent.teamLeft(int teamId) = ChannelListTeamLeft;
 
@@ -83,6 +95,28 @@ final class ChannelListProjectAdded extends ChannelListEvent {
 
 final class ChannelListProjectsRefreshed extends ChannelListEvent {
   const ChannelListProjectsRefreshed();
+}
+
+final class ChannelListReorderRequested extends ChannelListEvent {
+  const ChannelListReorderRequested({
+    required this.teamId,
+    required this.before,
+    required this.after,
+    this.done,
+  });
+
+  final int teamId;
+
+  /// 편집 화면을 열 때의 그룹. 사용자가 손댄 것만 보내려고 [after] 와 견준다.
+  final List<ChannelGroup> before;
+
+  final List<ChannelGroup> after;
+
+  /// 저장이 끝나면 성공이면 null, 실패면 사용자에게 보일 문구로 완료된다.
+  final Completer<String?>? done;
+
+  @override
+  List<Object?> get props => [teamId, before, after];
 }
 
 final class ChannelListTeamLeft extends ChannelListEvent {
