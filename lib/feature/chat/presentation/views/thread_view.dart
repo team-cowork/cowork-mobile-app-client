@@ -10,6 +10,7 @@ import '../../../../shared/widgets/bloc_scaffold.dart';
 import '../../../channel/data/repositories/channel_repository.dart';
 import '../../../channel/domain/enums/channel_type.dart';
 import '../../../profile/data/repositories/profile_repository.dart';
+import '../../../profile/presentation/widgets/user_profile_sheet.dart';
 import '../../data/repositories/message_repository.dart';
 import '../../domain/chat_attachment.dart';
 import '../../domain/chat_embed.dart';
@@ -160,6 +161,11 @@ class _ThreadViewState extends State<ThreadView> {
                       ),
                       child: ChatMessageRow(
                         message: conversation.thread.rootMessage,
+                        onAuthorTap: UserProfileSheet.opener(
+                          context,
+                          conversation.thread.rootMessage.personId,
+                          currentChannelId: channelId,
+                        ),
                         onAttachmentTap: (index) => _openAttachment(
                           conversation.thread.rootMessage,
                           index,
@@ -208,6 +214,11 @@ class _ThreadViewState extends State<ThreadView> {
                             ChatMessageRow(
                               message: reply,
                               avatarSize: 32,
+                              onAuthorTap: UserProfileSheet.opener(
+                                context,
+                                reply.personId,
+                                currentChannelId: channelId,
+                              ),
                               onAttachmentTap: (index) =>
                                   _openAttachment(reply, index),
                               onEmbedTap: _openEmbed,

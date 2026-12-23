@@ -11,6 +11,7 @@ class ChannelSettings extends Equatable {
     required this.notification,
     required this.memberPreview,
     required this.memberCount,
+    this.canManageRoles = false,
   });
 
   final String name;
@@ -23,6 +24,9 @@ class ChannelSettings extends Equatable {
   /// 멤버 목록 행에 겹쳐 보여줄 아바타 미리보기 (최대 4명).
   final List<ChannelMember> memberPreview;
   final int memberCount;
+
+  /// 역할별 채널 권한을 정할 수 있는지. (`manage_roles`) 못 읽었으면 false 라 메뉴를 숨긴다.
+  final bool canManageRoles;
 
   ChannelSettings copyWith({
     String? name,
@@ -37,6 +41,7 @@ class ChannelSettings extends Equatable {
       notification: notification ?? this.notification,
       memberPreview: memberPreview,
       memberCount: memberCount,
+      canManageRoles: canManageRoles,
     );
   }
 
@@ -48,5 +53,6 @@ class ChannelSettings extends Equatable {
     notification,
     memberPreview,
     memberCount,
+    canManageRoles,
   ];
 }

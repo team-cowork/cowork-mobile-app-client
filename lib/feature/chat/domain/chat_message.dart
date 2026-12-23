@@ -20,6 +20,7 @@ class ChatMessage extends Equatable {
     this.reactions = const [],
     this.pinned = false,
     this.embeds = const [],
+    this.personId,
   });
 
   final String id;
@@ -46,6 +47,10 @@ class ChatMessage extends Equatable {
   /// 본문 속 링크의 미리보기 카드.
   final List<ChatEmbed> embeds;
 
+  /// 사람이 보낸 메시지면 작성자 사용자 id. 웹훅·시스템 메시지는 null 이라 프로필을
+  /// 열지 않는다.
+  final int? personId;
+
   @override
   List<Object?> get props => [
     id,
@@ -59,5 +64,6 @@ class ChatMessage extends Equatable {
     reactions,
     pinned,
     embeds,
+    personId,
   ];
 }

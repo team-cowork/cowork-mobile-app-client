@@ -19,7 +19,7 @@ final class SearchStarted extends SearchEvent {
   const SearchStarted();
 }
 
-/// [query] 로 채널·사람·메시지를 새로 검색한다. 비어 있으면 결과를 비운다.
+/// [query] 로 [SearchBloc.sections] 를 새로 검색한다. 비어 있으면 결과를 비운다.
 final class SearchRequested extends SearchEvent {
   const SearchRequested(this.query);
 

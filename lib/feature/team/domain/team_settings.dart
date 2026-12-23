@@ -8,6 +8,7 @@ class TeamSettings extends Equatable {
     required this.iconUrl,
     required this.canManage,
     required this.canDelete,
+    this.canManageRoles = false,
     this.permissionsFailed = false,
     this.retryingPermissions = false,
     this.uploadingIcon = false,
@@ -27,6 +28,9 @@ class TeamSettings extends Equatable {
   /// 팀을 지울 수 있는지. (`delete_team`)
   final bool canDelete;
 
+  /// 역할을 만들고 고치고 멤버에게 줄 수 있는지. (`manage_roles`)
+  final bool canManageRoles;
+
   /// 내 권한을 읽지 못했는지. 그동안은 [canManage]·[canDelete] 가 false 라 팀 정보만
   /// 보이고, 권한만 다시 읽을 수 있다.
   final bool permissionsFailed;
@@ -45,6 +49,7 @@ class TeamSettings extends Equatable {
     bool clearIcon = false,
     bool? canManage,
     bool? canDelete,
+    bool? canManageRoles,
     bool? permissionsFailed,
     bool? retryingPermissions,
     bool? uploadingIcon,
@@ -54,6 +59,7 @@ class TeamSettings extends Equatable {
     iconUrl: clearIcon ? null : iconUrl ?? this.iconUrl,
     canManage: canManage ?? this.canManage,
     canDelete: canDelete ?? this.canDelete,
+    canManageRoles: canManageRoles ?? this.canManageRoles,
     permissionsFailed: permissionsFailed ?? this.permissionsFailed,
     retryingPermissions: retryingPermissions ?? this.retryingPermissions,
     uploadingIcon: uploadingIcon ?? this.uploadingIcon,
@@ -66,6 +72,7 @@ class TeamSettings extends Equatable {
     iconUrl,
     canManage,
     canDelete,
+    canManageRoles,
     permissionsFailed,
     retryingPermissions,
     uploadingIcon,

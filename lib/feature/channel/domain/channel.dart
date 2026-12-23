@@ -29,6 +29,7 @@ class Channel extends Equatable {
     required this.name,
     required this.type,
     this.projectId,
+    this.position,
   });
 
   final String id;
@@ -41,6 +42,11 @@ class Channel extends Equatable {
   /// 채널이 속한 프로젝트(카테고리). 속하지 않으면 null.
   final int? projectId;
 
+  /// 팀 채널 목록에서의 서버 순서. 작을수록 앞이다. 서버가 주지 않았으면 null.
+  ///
+  /// 팀 전체(숨겨진 채널 포함)에서 매긴 값이라 보이는 채널끼리는 띄엄띄엄할 수 있다.
+  final int? position;
+
   @override
-  List<Object?> get props => [id, name, type, projectId];
+  List<Object?> get props => [id, name, type, projectId, position];
 }

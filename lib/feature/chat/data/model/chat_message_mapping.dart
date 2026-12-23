@@ -109,6 +109,7 @@ ChatMessage chatMessageOf(
     for (final embed in message.embeds)
       if (chatEmbedOf(embed) case final card?) card,
   ],
+  personId: message.personId,
 );
 
 /// 서버 링크 미리보기를 화면 카드로. 열 수 없는 주소(`http`·`https` 가 아닌 것)면 null.

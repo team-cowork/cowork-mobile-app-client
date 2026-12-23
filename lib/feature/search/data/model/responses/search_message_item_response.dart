@@ -3,7 +3,7 @@ import 'package:freezed_annotation/freezed_annotation.dart';
 part 'search_message_item_response.freezed.dart';
 part 'search_message_item_response.g.dart';
 
-/// `GET /chat/search/messages` 응답의 메시지 하나.
+/// 메시지 검색 응답(`SearchMessagesResponse`)의 메시지 하나.
 ///
 /// 웹훅 작성자(`webhook`), 고정 여부(`isPinned`)는 화면이 쓰지 않아 옮기지 않는다.
 @freezed
