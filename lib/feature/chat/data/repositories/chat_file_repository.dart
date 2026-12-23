@@ -6,6 +6,7 @@ import '../../../../shared/domain/upload_file.dart';
 import '../../../auth/data/auth_repository.dart';
 import '../model/requests/confirm_file_upload_request.dart';
 import '../model/requests/file_upload_url_request.dart';
+import '../model/responses/channel_file_page_response.dart';
 import '../model/responses/confirmed_file_response.dart';
 import '../model/responses/file_upload_url_response.dart';
 
@@ -13,6 +14,8 @@ import '../model/responses/file_upload_url_response.dart';
 ///
 /// 채팅 첨부와 회의록 첨부가 같이 쓴다. 둘 다 파일을 채널에 올려 확정 키를 받은 뒤,
 /// 그 키를 메시지나 회의록 저장 요청의 `attachments` 에 싣는다.
+///
+/// 파일 공유 채널의 파일 목록 조회·삭제도 여기서 한다.
 class ChatFileRepository {
   ChatFileRepository(AuthRepository auth)
     : this.withDio(
@@ -89,6 +92,27 @@ class ChatFileRepository {
         ? confirmed.copyWith(name: file.name)
         : confirmed;
   }
+
+  /// 파일 공유 채널에 올라온 파일을 최신순으로 한 페이지. [before] 는 앞 페이지의
+  /// `nextCursor` 다. 파일 공유 채널이 아니면 서버가 400 으로 거절한다.
+  Future<ChannelFilePageResponse> fetchFiles(
+    int channelId, {
+    String? before,
+  }) async => ChannelFilePageResponse.fromJson(
+    unwrapPayload(
+      (await _chat.get<String>(
+            '/chat/channels/$channelId/files',
+            queryParameters: {'before': ?before},
+          )).data ??
+          '',
+    ),
+  );
+
+  /// [fileId] 파일을 지운다. 서버는 그 파일이 붙은 메시지를 통째로 지우므로 같이 올린
+  /// 파일도 사라지고, 소켓 `message:deleted` 로도 온다.
+  Future<void> deleteFile(int channelId, String fileId) => _chat.delete<String>(
+    '/chat/channels/$channelId/files/${Uri.encodeComponent(fileId)}',
+  );
 
   /// 업로드 주소를 받을 때 신고할 MIME 타입. 이름의 확장자로 정한다.
   ///
