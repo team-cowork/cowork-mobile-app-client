@@ -2,6 +2,7 @@ import 'package:freezed_annotation/freezed_annotation.dart';
 
 import '../message_type.dart';
 import 'attachment_response.dart';
+import 'embed_response.dart';
 import 'reaction_response.dart';
 import 'webhook_author_response.dart';
 
@@ -34,6 +35,9 @@ abstract class MessageResponse with _$MessageResponse {
 
     /// 붙은 파일. `FILE` 메시지는 [content] 가 비어 있을 수 있다.
     @Default([]) List<AttachmentResponse> attachments,
+
+    /// 링크 미리보기. 저장 직후에는 비어 있고 `message:embeds:updated` 로 채워진다.
+    @JsonKey(fromJson: embedsFromJson) @Default([]) List<EmbedResponse> embeds,
     required DateTime createdAt,
 
     /// 스레드 답글이면 부모 메시지 id. 최상위 메시지는 null.

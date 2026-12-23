@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:cowork_app/core/network/chat_socket.dart';
 import 'package:cowork_app/feature/channel/data/repositories/channel_repository.dart';
+import 'package:cowork_app/feature/channel/data/repositories/shared_account_repository.dart';
 import 'package:cowork_app/feature/chat/data/repositories/dm_repository.dart';
 import 'package:cowork_app/feature/chat/data/repositories/message_repository.dart';
 import 'package:cowork_app/feature/chat/presentation/views/channel_view.dart';
@@ -17,6 +18,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 
 import '../channel/chat_test_server.dart';
+import '../channel/shared_account_test_server.dart';
+import '../notes/notes_test_server.dart';
 import 'channel_message_test_server.dart';
 
 void main() {
@@ -30,10 +33,16 @@ void main() {
     UrlOpener? openUrl,
     FakeFilesServer? files,
     UploadFilesPicker? pickFiles,
+    FakeNotesServer? notes,
   }) async {
+    final notesServer = notes ?? FakeNotesServer();
     await tester.pumpWidget(
       MultiRepositoryProvider(
         providers: [
+          RepositoryProvider.value(value: notesRepositoryOf(notesServer)),
+          RepositoryProvider.value(
+            value: noteTemplateRepositoryOf(notesServer),
+          ),
           RepositoryProvider.value(
             value: ChannelRepository.withDio(messageDio(gateway, 'channel')),
           ),
@@ -44,6 +53,9 @@ void main() {
             ),
           ),
           RepositoryProvider.value(value: chatFileRepositoryOf(gateway)),
+          RepositoryProvider<SharedAccountRepository>.value(
+            value: sharedAccountRepositoryOf(FakeSharedAccountServer()),
+          ),
           RepositoryProvider.value(
             value: DmRepository.withDio(
               chat: messageDio(gateway, 'chat'),
@@ -381,14 +393,37 @@ void main() {
       expect(find.text('메시지를 입력하세요'), findsNothing);
     });
 
-    testWidgets('앱에서 아직 열 수 없는 종류는 안내를 보인다', (tester) async {
+    testWidgets('계정 공유 채널은 공유 계정 목록을 보이고 입력창은 없다', (tester) async {
       final gateway = FakeMessageGateway(messages: [otherMessage]);
-      gateway.channel['viewType'] = 'FILE_SHARE';
+      gateway.channel['viewType'] = 'ACCOUNT_SHARE';
       await pumpChannel(tester, gateway);
 
-      expect(find.text('아직 앱에서 열 수 없는 채널이에요'), findsOneWidget);
+      expect(find.text('team@cowork.dev'), findsOneWidget);
+      expect(find.text('계정 등록'), findsOneWidget);
       expect(messageText('남의 메시지'), findsNothing);
       expect(find.text('메시지를 입력하세요'), findsNothing);
+    });
+
+    testWidgets('회의록 채널은 이 채널의 회의록을 보이고 읽음은 알리지 않는다', (tester) async {
+      final gateway = FakeMessageGateway(messages: [otherMessage]);
+      gateway.channel['viewType'] = 'MEETING_NOTE';
+      final notes = FakeNotesServer();
+      await pumpChannel(tester, gateway, notes: notes);
+
+      expect(find.text('2026 1분기 킥오프 회의'), findsOneWidget);
+      expect(find.byTooltip('새 노트'), findsOneWidget);
+      expect(
+        notes.requests.map((request) => request.$2),
+        contains('/channel/channels/10/meeting-notes'),
+      );
+      expect(messageText('남의 메시지'), findsNothing);
+      expect(find.text('메시지를 입력하세요'), findsNothing);
+      expect(find.text('아직 앱에서 열 수 없는 채널이에요'), findsNothing);
+      // 웹도 회의록 채널에서는 읽음을 기록하지 않는다.
+      expect(
+        gateway.calls,
+        isNot(contains('POST /chat/chat/channels/10/read')),
+      );
     });
   });
 
@@ -1052,6 +1087,158 @@ void main() {
         'typing:stop 10',
         'leave 10',
       ]);
+    });
+  });
+
+  testWidgets('링크 미리보기 카드를 누르면 그 주소를 연다', (tester) async {
+    final opened = <Uri>[];
+    await pumpChannel(
+      tester,
+      FakeMessageGateway(
+        messages: [
+          {
+            ...messageJson('m1', 2, 'https://example.com/a'),
+            'embeds': [
+              {
+                'url': 'https://example.com/a',
+                'siteName': '예시',
+                'title': '미리보기 제목',
+                'description': null,
+                'imageUrl': null,
+                'color': null,
+              },
+            ],
+          },
+        ],
+      ),
+      openUrl: (url) async {
+        opened.add(url);
+        return false;
+      },
+    );
+
+    await tester.tap(find.text('미리보기 제목'));
+    await tester.pumpAndSettle();
+
+    expect(opened, [Uri.parse('https://example.com/a')]);
+    // 열 앱이 없으면 알린다. 스레드로 가지 않는다.
+    expect(find.text('링크를 열 수 있는 앱이 없어요.'), findsOneWidget);
+    expect(find.textContaining('스레드'), findsNothing);
+  });
+
+  group('슬래시 커맨드', () {
+    TextEditingController input(WidgetTester tester) =>
+        tester.widget<TextField>(find.byType(TextField)).controller!;
+
+    Future<void> tapComposerButton(
+      WidgetTester tester, {
+      bool last = true,
+    }) async {
+      final buttons = find.descendant(
+        of: find.byType(CoworkMessageComposer),
+        matching: find.byType(InkWell),
+      );
+      await tester.tap(last ? buttons.last : buttons.first);
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('/ 를 쓰면 입력창 위에 커맨드를 추천하고, 고르면 이름을 채운다', (tester) async {
+      await pumpChannel(tester, FakeMessageGateway());
+
+      expect(find.text('/issue 제목'), findsNothing);
+      await tester.enterText(find.byType(TextField), '/');
+      await tester.pump();
+      expect(find.text('/issue 제목'), findsOneWidget);
+
+      await tester.tap(find.text('/issue 제목'));
+      await tester.pump();
+
+      expect(input(tester).text, '/issue ');
+      expect(input(tester).selection.baseOffset, '/issue '.length);
+      // 이름 뒤를 쓰기 시작했으니 추천을 닫는다.
+      expect(find.text('/issue 제목'), findsNothing);
+    });
+
+    testWidgets('맞는 커맨드가 없으면 추천하지 않는다', (tester) async {
+      await pumpChannel(tester, FakeMessageGateway());
+
+      await tester.enterText(find.byType(TextField), '/x');
+      await tester.pump();
+
+      expect(find.text('/issue 제목'), findsNothing);
+    });
+
+    testWidgets('DM 에서는 커맨드를 추천하지 않는다', (tester) async {
+      await pumpChannel(tester, FakeMessageGateway(), dmName: '도윤');
+
+      await tester.enterText(find.byType(TextField), '/');
+      await tester.pump();
+
+      expect(find.text('/issue 제목'), findsNothing);
+    });
+
+    testWidgets('보내면 입력창을 비우고 요청했다고 알린다', (tester) async {
+      final gateway = FakeMessageGateway();
+      gateway.channel['projectId'] = 7;
+      await pumpChannel(tester, gateway);
+
+      await tester.enterText(find.byType(TextField), '/issue 로그인 버그');
+      await tapComposerButton(tester);
+
+      expect(gateway.bodies['POST /chat/chat/channels/10/slash-commands'], {
+        'command': 'github.issue.create',
+        'payload': {'projectId': 7, 'title': '로그인 버그'},
+      });
+      expect(input(tester).text, isEmpty);
+      expect(
+        find.text('GitHub 이슈 생성을 요청했어요. 결과는 채널 메시지로 알려 드려요.'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('서버가 거절하면 사유를 알리고 글을 입력창에 되돌린다', (tester) async {
+      final gateway = FakeMessageGateway();
+      gateway.channel['projectId'] = 7;
+      gateway.rejections['POST /chat/chat/channels/10/slash-commands'] = (
+        403,
+        'GitHub 이슈 생성 권한이 없습니다',
+      );
+      await pumpChannel(tester, gateway);
+
+      await tester.enterText(find.byType(TextField), '/issue 로그인 버그');
+      await tapComposerButton(tester);
+
+      expect(find.text('(403) GitHub 이슈 생성 권한이 없습니다'), findsOneWidget);
+      expect(input(tester).text, '/issue 로그인 버그');
+    });
+
+    testWidgets('파일과 함께 보내면 보내지 않고 글과 파일을 입력창에 남긴다', (tester) async {
+      final gateway = FakeMessageGateway();
+      gateway.channel['projectId'] = 7;
+      await pumpChannel(
+        tester,
+        gateway,
+        pickFiles: ({images = false}) async => [uploadFileOf('화면.png')],
+      );
+
+      await tapComposerButton(tester, last: false);
+      await tester.tap(find.text('사진'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), '/issue 버그');
+      await tapComposerButton(tester);
+
+      expect(find.text('커맨드는 파일과 함께 보낼 수 없어요. 파일을 빼고 보내 주세요.'), findsOneWidget);
+      expect(input(tester).text, '/issue 버그');
+      expect(find.byTooltip('화면.png 빼기'), findsOneWidget);
+      expect(
+        gateway.calls,
+        isNot(contains('POST /chat/chat/channels/10/messages')),
+      );
+      expect(
+        gateway.calls.where((c) => c.contains('/slash-commands')),
+        isEmpty,
+      );
+      expect(gateway.calls.where((c) => c.contains('/files/')), isEmpty);
     });
   });
 

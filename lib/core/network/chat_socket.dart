@@ -58,6 +58,7 @@ class ChatSocket {
     'message',
     'message:edited',
     'message:deleted',
+    'message:embeds:updated',
     'message:reaction:added',
     'message:reaction:removed',
     'message:pinned',

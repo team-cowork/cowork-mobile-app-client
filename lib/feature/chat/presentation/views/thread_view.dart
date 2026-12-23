@@ -10,12 +10,15 @@ import '../../../../shared/widgets/bloc_scaffold.dart';
 import '../../../channel/data/repositories/channel_repository.dart';
 import '../../../channel/domain/enums/channel_type.dart';
 import '../../../profile/data/repositories/profile_repository.dart';
+import '../../../profile/presentation/widgets/user_profile_sheet.dart';
 import '../../data/repositories/message_repository.dart';
 import '../../domain/chat_attachment.dart';
+import '../../domain/chat_embed.dart';
 import '../../domain/chat_message.dart';
 import '../../domain/message_thread.dart';
 import '../blocs/thread/thread_bloc.dart';
 import '../utils/attachment_opener.dart';
+import '../utils/embed_link_opener.dart';
 import '../widgets/attachment_image_preview.dart';
 import '../widgets/chat_message_row.dart';
 
@@ -57,6 +60,11 @@ class _ThreadViewState extends State<ThreadView> {
       message.id,
       index,
     );
+    if (failure != null && mounted) _notify(failure);
+  }
+
+  Future<void> _openEmbed(ChatEmbed embed) async {
+    final failure = await openEmbedLink(embed, widget.openUrl);
     if (failure != null && mounted) _notify(failure);
   }
 
@@ -153,10 +161,16 @@ class _ThreadViewState extends State<ThreadView> {
                       ),
                       child: ChatMessageRow(
                         message: conversation.thread.rootMessage,
+                        onAuthorTap: UserProfileSheet.opener(
+                          context,
+                          conversation.thread.rootMessage.personId,
+                          currentChannelId: channelId,
+                        ),
                         onAttachmentTap: (index) => _openAttachment(
                           conversation.thread.rootMessage,
                           index,
                         ),
+                        onEmbedTap: _openEmbed,
                         imageBuilder: (index, attachment) => _image(
                           conversation.thread.rootMessage,
                           index,
@@ -200,8 +214,14 @@ class _ThreadViewState extends State<ThreadView> {
                             ChatMessageRow(
                               message: reply,
                               avatarSize: 32,
+                              onAuthorTap: UserProfileSheet.opener(
+                                context,
+                                reply.personId,
+                                currentChannelId: channelId,
+                              ),
                               onAttachmentTap: (index) =>
                                   _openAttachment(reply, index),
+                              onEmbedTap: _openEmbed,
                               imageBuilder: (index, attachment) =>
                                   _image(reply, index, attachment),
                             ),

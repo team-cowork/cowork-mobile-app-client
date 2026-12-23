@@ -166,4 +166,50 @@ void main() {
     expect(server.calls.single.queryParameters.containsKey('before'), isFalse);
     expect(page.hasMore, isFalse);
   });
+
+  test('프로젝트 메시지 검색은 프로젝트 경로로 팀 없이 찾고 커서를 before 로 보낸다', () async {
+    final server = _SearchServer({
+      '/chat/chat/projects/7/messages/search': {
+        'messages': [
+          {
+            'messageId': 'm2',
+            'channelId': 20,
+            'authorId': null,
+            'content': '배포 완료',
+            'highlight': ['<em>배포</em> 완료'],
+            'type': 'SYSTEM',
+            'hasAttachments': false,
+            'createdAt': '2026-11-02T00:00:00.000Z',
+          },
+        ],
+        'nextCursor': null,
+      },
+    });
+
+    final page = await _repository(
+      server,
+    ).searchProjectMessages(projectId: 7, query: '배포', before: 'cursor-1');
+
+    expect(server.calls.single.queryParameters, {
+      'q': '배포',
+      'limit': '${SearchRepository.messagePageSize}',
+      'before': 'cursor-1',
+    });
+    expect(page.hasMore, isFalse);
+    expect(page.messages.single.channelId, 20);
+    expect(page.messages.single.authorId, isNull);
+  });
+
+  test('프로젝트 메시지 첫 페이지는 before 를 보내지 않는다', () async {
+    final server = _SearchServer({
+      '/chat/chat/projects/7/messages/search': {'messages': []},
+    });
+
+    final page = await _repository(
+      server,
+    ).searchProjectMessages(projectId: 7, query: '없음');
+
+    expect(server.calls.single.queryParameters.containsKey('before'), isFalse);
+    expect(page.messages, isEmpty);
+  });
 }

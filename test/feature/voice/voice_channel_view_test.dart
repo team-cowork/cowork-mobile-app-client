@@ -186,7 +186,7 @@ void main() {
     expect(find.text('1명이 대화 중'), findsOneWidget);
   });
 
-  testWidgets('음성 채널 화면은 안내 대신 음성 채널 본문을 연다', (tester) async {
+  testWidgets('음성 채널 화면은 메시지 대신 음성 채널 본문을 연다', (tester) async {
     final gateway = FakeMessageGateway();
     gateway.channel['viewType'] = 'VOICE';
     final voice = FakeVoiceGateway();
@@ -224,6 +224,6 @@ void main() {
 
     expect(find.byType(VoiceChannelView), findsOneWidget);
     expect(find.text('참여하기'), findsOneWidget);
-    expect(find.text('아직 앱에서 열 수 없는 채널이에요'), findsNothing);
+    expect(find.text('메시지를 입력하세요'), findsNothing);
   });
 }

@@ -10,7 +10,12 @@ _ProjectResponse _$ProjectResponseFromJson(Map<String, dynamic> json) =>
     _ProjectResponse(
       id: (json['id'] as num).toInt(),
       name: json['name'] as String? ?? '',
+      teamId: (json['teamId'] as num?)?.toInt(),
     );
 
 Map<String, dynamic> _$ProjectResponseToJson(_ProjectResponse instance) =>
-    <String, dynamic>{'id': instance.id, 'name': instance.name};
+    <String, dynamic>{
+      'id': instance.id,
+      'name': instance.name,
+      'teamId': instance.teamId,
+    };

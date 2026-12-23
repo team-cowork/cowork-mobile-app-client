@@ -3,6 +3,7 @@ import 'package:equatable/equatable.dart';
 import '../../../shared/domain/enums/chat_avatar_color.dart';
 import '../../../shared/domain/profile_entity.dart';
 import 'chat_attachment.dart';
+import 'chat_embed.dart';
 import 'chat_reaction.dart';
 import 'chat_upload.dart';
 
@@ -18,6 +19,8 @@ class ChatMessage extends Equatable {
     this.upload,
     this.reactions = const [],
     this.pinned = false,
+    this.embeds = const [],
+    this.personId,
   });
 
   final String id;
@@ -41,6 +44,13 @@ class ChatMessage extends Equatable {
   /// 채널에 고정된 메시지인지.
   final bool pinned;
 
+  /// 본문 속 링크의 미리보기 카드.
+  final List<ChatEmbed> embeds;
+
+  /// 사람이 보낸 메시지면 작성자 사용자 id. 웹훅·시스템 메시지는 null 이라 프로필을
+  /// 열지 않는다.
+  final int? personId;
+
   @override
   List<Object?> get props => [
     id,
@@ -53,5 +63,7 @@ class ChatMessage extends Equatable {
     upload,
     reactions,
     pinned,
+    embeds,
+    personId,
   ];
 }

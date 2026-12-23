@@ -1,3 +1,4 @@
+import 'package:dio/dio.dart';
 import 'package:cowork_app/feature/project/data/model/requests/create_project_request.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -31,5 +32,34 @@ void main() {
     });
     expect(project.name, '앱');
     expect(server.projects[1]!.single['id'], project.id);
+  });
+
+  test('프로젝트 순서를 바꾸면 id 목록을 보내고 서버 순서의 프로젝트를 돌려준다', () async {
+    final server = FakeChatServer()
+      ..projects[1] = [
+        {'id': 5, 'name': '앱', 'position': 0},
+        {'id': 6, 'name': '서버', 'position': 1},
+      ];
+
+    final projects = await projectRepositoryOf(
+      server,
+    ).reorderProjects(1, [6, 5]);
+
+    expect(server.requests.last, 'PATCH /project/teams/1/projects/reorder');
+    expect(server.reorderedProjects.single, [6, 5]);
+    expect([for (final project in projects) project.id], [6, 5]);
+  });
+
+  test('프로젝트 순서 변경이 거절되면 그대로 던진다', () async {
+    final server = FakeChatServer()
+      ..projects[1] = [
+        {'id': 5, 'name': '앱'},
+      ]
+      ..failReorderProjects = const ServerFailure(403);
+
+    await expectLater(
+      projectRepositoryOf(server).reorderProjects(1, [5]),
+      throwsA(isA<DioException>()),
+    );
   });
 }

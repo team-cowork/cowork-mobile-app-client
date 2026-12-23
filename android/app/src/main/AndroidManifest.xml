@@ -33,8 +33,16 @@
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
+            <!-- 초대 링크(cowork://invite/{code}). Flutter 기본 딥링크로 go_router 에 넘긴다. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="cowork" android:host="invite" />
+            </intent-filter>
         </activity>
-        <!-- DataGSM OAuth 콜백(cowork://oauth/callback) 수신. flutter_web_auth_2 제공. -->
+        <!-- DataGSM OAuth 콜백(cowork://oauth/callback) 수신. flutter_web_auth_2 제공.
+             host 를 oauth 로 좁힌다. 안 좁히면 초대 링크도 이 액티비티에 걸려 앱 선택 창이 뜬다. -->
         <activity
             android:name="com.linusu.flutter_web_auth_2.CallbackActivity"
             android:exported="true"
@@ -43,7 +51,7 @@
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="cowork" />
+                <data android:scheme="cowork" android:host="oauth" />
             </intent-filter>
         </activity>
         <!-- Don't delete the meta-data below.
