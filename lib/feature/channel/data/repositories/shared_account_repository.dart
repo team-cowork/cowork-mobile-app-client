@@ -20,8 +20,7 @@ class SharedAccountRepository {
   SharedAccountRepository(AuthRepository auth)
     : this.withDio(
         // 디버그 로그는 응답 본문을 남기는데, 복사 응답엔 비밀번호 원문이 들어 있다.
-        createAuthedDio(ApiService.channel, auth)
-          ..interceptors.removeWhere((it) => it is LogInterceptor),
+        createAuthedDio(ApiService.channel, auth, logResponseBody: false),
       );
 
   SharedAccountRepository.withDio(this._dio);

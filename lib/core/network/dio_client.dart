@@ -29,7 +29,10 @@ enum ApiService {
 /// API 는 [createAuthedDio] 를 쓴다.
 ///
 /// 저장소마다 각자 `Dio()` 를 세우면 baseUrl 과 로깅 설정이 갈라지므로 여기로 모은다.
-Dio createDio(ApiService service) {
+///
+/// 응답에 비밀번호나 비밀키가 오는 저장소는 [logResponseBody] 를 꺼 디버그 로그에 남지
+/// 않게 한다.
+Dio createDio(ApiService service, {bool logResponseBody = true}) {
   final dio = Dio(
     BaseOptions(
       baseUrl: serviceBaseUrl(DgsmOAuthConfig.apiBaseUrl, service),
@@ -46,22 +49,31 @@ Dio createDio(ApiService service) {
       receiveTimeout: const Duration(seconds: 20),
     ),
   );
-  // ponytail: 본문과 헤더는 일부러 뺐다. 요청 본문엔 refresh_token 이, 헤더엔
-  // Bearer 토큰과 로그인 시도 쿠키가 들어 있어 logcat 에 그대로 남는다. 본문까지 봐야 하는
-  // 순간이 오면 그때만 requestBody 를 잠깐 켜고 되돌린다.
-  // 응답 본문은 authorization 만 뺀다. 그쪽 응답엔 access/refresh token 이 들어 있다.
   if (kDebugMode) {
     dio.interceptors.add(
-      LogInterceptor(
-        requestHeader: false,
-        requestBody: false,
-        responseHeader: false,
-        responseBody: service != ApiService.authorization,
-      ),
+      debugLogInterceptor(service, logResponseBody: logResponseBody),
     );
   }
   return dio;
 }
+
+/// 디버그 빌드에서 요청과 응답을 남기는 인터셉터.
+///
+/// ponytail: 본문과 헤더는 일부러 뺐다. 요청 본문엔 refresh_token 이, 헤더엔
+/// Bearer 토큰과 로그인 시도 쿠키가 들어 있어 logcat 에 그대로 남는다. 본문까지 봐야 하는
+/// 순간이 오면 그때만 requestBody 를 잠깐 켜고 되돌린다.
+/// 응답 본문은 authorization 과 [logResponseBody] 를 끈 곳만 뺀다. authorization 응답엔
+/// access/refresh token 이 들어 있다.
+@visibleForTesting
+LogInterceptor debugLogInterceptor(
+  ApiService service, {
+  bool logResponseBody = true,
+}) => LogInterceptor(
+  requestHeader: false,
+  requestBody: false,
+  responseHeader: false,
+  responseBody: logResponseBody && service != ApiService.authorization,
+);
 
 /// 게이트웨이 주소(`.../api`) 뒤에 서비스 prefix 를 붙인다. 끝의 `/` 는 겹치지 않게 뗀다.
 @visibleForTesting
@@ -89,8 +101,12 @@ Dio createFileDio() => Dio(
 /// 새 토큰을 받아오고, 거절되면 로컬 토큰까지 지워 로그아웃 상태로 눕히는 동작이
 /// 앱 시작 시 복원과 똑같기 때문이다. 로그인 화면으로 보내는 건
 /// [AuthRepository.sessionExpired] 를 듣는 `AuthBloc` 이 한다.
-Dio createAuthedDio(ApiService service, AuthRepository repository) {
-  final dio = createDio(service);
+Dio createAuthedDio(
+  ApiService service,
+  AuthRepository repository, {
+  bool logResponseBody = true,
+}) {
+  final dio = createDio(service, logResponseBody: logResponseBody);
   dio.interceptors.add(
     AuthInterceptor(
       client: dio,

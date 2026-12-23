@@ -1,7 +1,53 @@
+import 'dart:async';
+
 import 'package:cowork_app/core/network/dio_client.dart';
+import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+class _SecretServer implements HttpClientAdapter {
+  @override
+  Future<ResponseBody> fetch(
+    RequestOptions options,
+    Stream<Uint8List>? requestStream,
+    Future<void>? cancelFuture,
+  ) async => ResponseBody.fromString('{"data":{"secret":"test-secret"}}', 200);
+
+  @override
+  void close({bool force = false}) {}
+}
+
 void main() {
+  test('본문 로그를 끄면 응답의 비밀키가 디버그 로그에 남지 않는다', () async {
+    Future<String> logOf({required bool logResponseBody}) async {
+      final lines = <String>[];
+      final original = debugPrint;
+      debugPrint = (message, {wrapWidth}) => lines.add(message ?? '');
+      try {
+        final dio = Dio(BaseOptions(baseUrl: 'https://example.test'))
+          ..httpClientAdapter = _SecretServer()
+          ..interceptors.add(
+            debugLogInterceptor(
+              ApiService.channel,
+              logResponseBody: logResponseBody,
+            ),
+          );
+        await runZoned(
+          () => dio.get<String>('/webhooks'),
+          zoneSpecification: ZoneSpecification(
+            print: (_, _, _, line) => lines.add(line),
+          ),
+        );
+      } finally {
+        debugPrint = original;
+      }
+      return lines.join('\n');
+    }
+
+    expect(await logOf(logResponseBody: true), contains('test-secret'));
+    expect(await logOf(logResponseBody: false), isNot(contains('test-secret')));
+  });
+
   test('게이트웨이 주소 뒤에 서비스 prefix 를 붙인다', () {
     expect(
       serviceBaseUrl('https://example.test/api', ApiService.authorization),
