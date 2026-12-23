@@ -76,12 +76,15 @@ void main() {
     }
     final router = GoRouter(
       initialLocation: '/',
+      onEnter: holdInviteLink,
       redirect: appLinkRedirect,
       routes: [
         GoRoute(path: '/', builder: (_, _) => const AuthGate()),
         GoRoute(
           path: '/pushed',
-          builder: (_, _) => const Scaffold(body: Text('위에 쌓인 화면')),
+          builder: (_, _) => const Scaffold(
+            body: Column(children: [Text('위에 쌓인 화면'), TextField()]),
+          ),
         ),
         inviteRoute,
       ],
@@ -175,13 +178,23 @@ void main() {
     expect(fieldText(tester), code);
   });
 
-  testWidgets('앱을 쓰는 중에 링크를 누르면 위에 쌓인 화면을 걷고 시트를 띄운다', (tester) async {
+  testWidgets('작성 중에 링크를 누르면 쓰던 화면을 두고, 홈으로 돌아오면 시트를 띄운다', (tester) async {
     final router = await pumpApp(tester, serverWithInvite());
     router.push('/pushed').ignore();
     await tester.pumpAndSettle();
     expect(find.text('위에 쌓인 화면'), findsOneWidget);
 
+    await tester.enterText(find.byType(TextField), '쓰던 글');
+
     await pushLink(tester, 'cowork://invite/$code');
+
+    expect(find.text('위에 쌓인 화면'), findsOneWidget);
+    expect(find.text('쓰던 글'), findsOneWidget);
+    expect(codeField, findsNothing);
+    expect(find.textContaining('초대 링크를 받았어요'), findsOneWidget);
+
+    router.pop();
+    await tester.pumpAndSettle();
 
     expect(find.text('위에 쌓인 화면'), findsNothing);
     expect(router.state.uri.path, '/');

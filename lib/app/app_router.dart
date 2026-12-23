@@ -122,15 +122,39 @@ int? _projectIdOf(GoRouterState state) =>
 String? appLinkRedirect(BuildContext context, GoRouterState state) {
   final uri = state.uri;
   if (uri.scheme != 'cowork') return null;
+  final code = _inviteCodeOf(uri);
+  return code == null ? '/' : '/invite/${Uri.encodeComponent(code)}';
+}
+
+/// 홈 위에 화면이나 시트가 떠 있을 때 받은 초대 링크는 이동하지 않고 코드만 둔다.
+///
+/// 이동하면 작성 중이던 회의록 같은 입력이 사라진다. 홈이 코드를 들고 있다가 사용자가
+/// 홈으로 돌아오면 참여 시트를 띄운다.
+OnEnterResult holdInviteLink(
+  BuildContext context,
+  GoRouterState current,
+  GoRouterState next,
+  GoRouter router,
+) {
+  final code = _inviteCodeOf(next.uri);
+  if (code == null || !router.canPop()) return const Allow();
+  context.read<PendingInvite>().receive(code);
+  return const Block.stop();
+}
+
+/// 초대 링크면 그 코드. `cowork://invite/{code}` 와 `/invite/{code}` 를 받는다.
+String? _inviteCodeOf(Uri uri) {
   final segments = uri.pathSegments.where((s) => s.isNotEmpty).toList();
-  if (uri.host == 'invite' && segments.length == 1) {
-    return '/invite/${Uri.encodeComponent(segments.single)}';
-  }
-  return '/';
+  return switch (segments) {
+    [final code] when uri.scheme == 'cowork' && uri.host == 'invite' => code,
+    ['invite', final code] when uri.scheme != 'cowork' => code,
+    _ => null,
+  };
 }
 
 /// 초대 링크(`/invite/{code}`). 코드를 [PendingInvite] 에 두고 홈으로 보낸다.
 /// 홈이 코드를 채운 참여 시트를 띄운다. 로그인 전이면 로그인한 뒤 띄운다.
+/// 홈 위에 다른 화면이 있으면 [holdInviteLink] 가 먼저 받아 여기 오지 않는다.
 final inviteRoute = GoRoute(
   path: '/invite/:code',
   redirect: (context, state) {
@@ -141,6 +165,7 @@ final inviteRoute = GoRoute(
 
 final GoRouter appRouter = GoRouter(
   initialLocation: '/',
+  onEnter: holdInviteLink,
   redirect: appLinkRedirect,
   routes: [
     GoRoute(path: '/', builder: (context, state) => const AuthGate()),
