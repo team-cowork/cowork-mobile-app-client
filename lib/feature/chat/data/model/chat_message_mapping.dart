@@ -103,6 +103,7 @@ ChatMessage chatMessageOf(
         ),
   ],
   pinned: message.isPinned,
+  personId: message.personId,
 );
 
 /// `오늘 14:20` / `어제 09:05` / `3월 2일 18:00` / `2025년 3월 2일 18:00`.

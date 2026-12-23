@@ -5,11 +5,15 @@ class IssuesHeader extends StatelessWidget {
   const IssuesHeader({
     required this.projectLabel,
     this.onSearchTap,
+    this.onPullsTap,
     super.key,
   });
 
   final String projectLabel;
   final VoidCallback? onSearchTap;
+
+  /// 같은 저장소의 PR 목록을 연다. 없으면 버튼을 숨긴다.
+  final VoidCallback? onPullsTap;
 
   @override
   Widget build(BuildContext context) {
@@ -38,10 +42,16 @@ class IssuesHeader extends StatelessWidget {
               ],
             ),
           ),
-          GestureDetector(
-            onTap: onSearchTap,
-            child: AppIcon.search(size: 22),
-          ),
+          if (onPullsTap != null) ...[
+            CoworkButton(
+              label: 'PR',
+              variant: CoworkButtonVariant.weak,
+              color: CoworkButtonColor.neutral,
+              onPressed: onPullsTap,
+            ),
+            const SizedBox(width: AppSpacing.s12),
+          ],
+          GestureDetector(onTap: onSearchTap, child: AppIcon.search(size: 22)),
         ],
       ),
     );

@@ -15,7 +15,8 @@ T _$identity<T>(T value) => value;
 /// @nodoc
 mixin _$TeamMemberRoleResponse {
 
- String get name;/// 활성 멤버 모두에게 자동으로 붙는 기본 역할인지.
+/// 역할 id. 어느 멤버가 어떤 역할을 가졌는지 가를 때 쓴다.
+ int? get id; String get name;/// 활성 멤버 모두에게 자동으로 붙는 기본 역할인지.
  bool get isDefault;
 /// Create a copy of TeamMemberRoleResponse
 /// with the given fields replaced by the non-null parameter values.
@@ -29,16 +30,16 @@ $TeamMemberRoleResponseCopyWith<TeamMemberRoleResponse> get copyWith => _$TeamMe
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is TeamMemberRoleResponse&&(identical(other.name, name) || other.name == name)&&(identical(other.isDefault, isDefault) || other.isDefault == isDefault));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is TeamMemberRoleResponse&&(identical(other.id, id) || other.id == id)&&(identical(other.name, name) || other.name == name)&&(identical(other.isDefault, isDefault) || other.isDefault == isDefault));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hash(runtimeType,name,isDefault);
+int get hashCode => Object.hash(runtimeType,id,name,isDefault);
 
 @override
 String toString() {
-  return 'TeamMemberRoleResponse(name: $name, isDefault: $isDefault)';
+  return 'TeamMemberRoleResponse(id: $id, name: $name, isDefault: $isDefault)';
 }
 
 
@@ -49,7 +50,7 @@ abstract mixin class $TeamMemberRoleResponseCopyWith<$Res>  {
   factory $TeamMemberRoleResponseCopyWith(TeamMemberRoleResponse value, $Res Function(TeamMemberRoleResponse) _then) = _$TeamMemberRoleResponseCopyWithImpl;
 @useResult
 $Res call({
- String name, bool isDefault
+ int? id, String name, bool isDefault
 });
 
 
@@ -66,9 +67,10 @@ class _$TeamMemberRoleResponseCopyWithImpl<$Res>
 
 /// Create a copy of TeamMemberRoleResponse
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? name = null,Object? isDefault = null,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? id = freezed,Object? name = null,Object? isDefault = null,}) {
   return _then(_self.copyWith(
-name: null == name ? _self.name : name // ignore: cast_nullable_to_non_nullable
+id: freezed == id ? _self.id : id // ignore: cast_nullable_to_non_nullable
+as int?,name: null == name ? _self.name : name // ignore: cast_nullable_to_non_nullable
 as String,isDefault: null == isDefault ? _self.isDefault : isDefault // ignore: cast_nullable_to_non_nullable
 as bool,
   ));
@@ -155,10 +157,10 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( String name,  bool isDefault)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( int? id,  String name,  bool isDefault)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _TeamMemberRoleResponse() when $default != null:
-return $default(_that.name,_that.isDefault);case _:
+return $default(_that.id,_that.name,_that.isDefault);case _:
   return orElse();
 
 }
@@ -176,10 +178,10 @@ return $default(_that.name,_that.isDefault);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( String name,  bool isDefault)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( int? id,  String name,  bool isDefault)  $default,) {final _that = this;
 switch (_that) {
 case _TeamMemberRoleResponse():
-return $default(_that.name,_that.isDefault);case _:
+return $default(_that.id,_that.name,_that.isDefault);case _:
   throw StateError('Unexpected subclass');
 
 }
@@ -196,10 +198,10 @@ return $default(_that.name,_that.isDefault);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( String name,  bool isDefault)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( int? id,  String name,  bool isDefault)?  $default,) {final _that = this;
 switch (_that) {
 case _TeamMemberRoleResponse() when $default != null:
-return $default(_that.name,_that.isDefault);case _:
+return $default(_that.id,_that.name,_that.isDefault);case _:
   return null;
 
 }
@@ -211,9 +213,11 @@ return $default(_that.name,_that.isDefault);case _:
 @JsonSerializable()
 
 class _TeamMemberRoleResponse implements TeamMemberRoleResponse {
-  const _TeamMemberRoleResponse({this.name = '', this.isDefault = false});
+  const _TeamMemberRoleResponse({this.id, this.name = '', this.isDefault = false});
   factory _TeamMemberRoleResponse.fromJson(Map<String, dynamic> json) => _$TeamMemberRoleResponseFromJson(json);
 
+/// 역할 id. 어느 멤버가 어떤 역할을 가졌는지 가를 때 쓴다.
+@override final  int? id;
 @override@JsonKey() final  String name;
 /// 활성 멤버 모두에게 자동으로 붙는 기본 역할인지.
 @override@JsonKey() final  bool isDefault;
@@ -231,16 +235,16 @@ Map<String, dynamic> toJson() {
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is _TeamMemberRoleResponse&&(identical(other.name, name) || other.name == name)&&(identical(other.isDefault, isDefault) || other.isDefault == isDefault));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is _TeamMemberRoleResponse&&(identical(other.id, id) || other.id == id)&&(identical(other.name, name) || other.name == name)&&(identical(other.isDefault, isDefault) || other.isDefault == isDefault));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hash(runtimeType,name,isDefault);
+int get hashCode => Object.hash(runtimeType,id,name,isDefault);
 
 @override
 String toString() {
-  return 'TeamMemberRoleResponse(name: $name, isDefault: $isDefault)';
+  return 'TeamMemberRoleResponse(id: $id, name: $name, isDefault: $isDefault)';
 }
 
 
@@ -251,7 +255,7 @@ abstract mixin class _$TeamMemberRoleResponseCopyWith<$Res> implements $TeamMemb
   factory _$TeamMemberRoleResponseCopyWith(_TeamMemberRoleResponse value, $Res Function(_TeamMemberRoleResponse) _then) = __$TeamMemberRoleResponseCopyWithImpl;
 @override @useResult
 $Res call({
- String name, bool isDefault
+ int? id, String name, bool isDefault
 });
 
 
@@ -268,9 +272,10 @@ class __$TeamMemberRoleResponseCopyWithImpl<$Res>
 
 /// Create a copy of TeamMemberRoleResponse
 /// with the given fields replaced by the non-null parameter values.
-@override @pragma('vm:prefer-inline') $Res call({Object? name = null,Object? isDefault = null,}) {
+@override @pragma('vm:prefer-inline') $Res call({Object? id = freezed,Object? name = null,Object? isDefault = null,}) {
   return _then(_TeamMemberRoleResponse(
-name: null == name ? _self.name : name // ignore: cast_nullable_to_non_nullable
+id: freezed == id ? _self.id : id // ignore: cast_nullable_to_non_nullable
+as int?,name: null == name ? _self.name : name // ignore: cast_nullable_to_non_nullable
 as String,isDefault: null == isDefault ? _self.isDefault : isDefault // ignore: cast_nullable_to_non_nullable
 as bool,
   ));
