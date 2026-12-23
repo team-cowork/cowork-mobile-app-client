@@ -1,3 +1,4 @@
+import 'package:cowork_app/feature/channel/data/model/responses/thread_response.dart';
 import 'package:cowork_app/feature/chat/data/model/message_socket_event.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -114,5 +115,73 @@ void main() {
     final reaction = (event! as MessageReceived).message.reactions.single;
     expect(reaction.count, 2);
     expect(reaction.myReaction, isFalse);
+  });
+
+  test('스레드 확정·수정 이벤트는 스레드로 읽는다', () {
+    const data = {
+      'id': 5,
+      'channelId': 10,
+      'name': '배포 논의',
+      'parentMessageId': 'm1',
+      'isArchived': true,
+      'createdBy': 2,
+    };
+
+    for (final name in ['thread:created', 'thread:updated']) {
+      expect(
+        MessageSocketEvent.from((name: name, data: data)),
+        isA<ThreadChanged>().having(
+          (e) => e.thread,
+          'thread',
+          const ThreadResponse(
+            id: 5,
+            channelId: 10,
+            name: '배포 논의',
+            parentMessageId: 'm1',
+            isArchived: true,
+          ),
+        ),
+        reason: name,
+      );
+    }
+  });
+
+  test('스레드 이벤트에 필드가 빠졌거나 타입이 다르면 버린다', () {
+    for (final data in <Map<String, dynamic>>[
+      {'id': 5, 'channelId': 10, 'name': '배포', 'parentMessageId': 'm1'},
+      {
+        'id': '5',
+        'channelId': 10,
+        'name': '배포',
+        'parentMessageId': 'm1',
+        'isArchived': false,
+      },
+    ]) {
+      expect(
+        MessageSocketEvent.from((name: 'thread:updated', data: data)),
+        isNull,
+        reason: '$data',
+      );
+    }
+    expect(
+      MessageSocketEvent.from((
+        name: 'thread:rejected',
+        data: {'id': 5, 'channelId': 10},
+      )),
+      isNull,
+    );
+  });
+
+  test('스레드 거부 이벤트는 스레드 id 와 부모 메시지를 읽는다', () {
+    expect(
+      MessageSocketEvent.from((
+        name: 'thread:rejected',
+        data: {'id': 5, 'channelId': 10, 'parentMessageId': 'm1'},
+      )),
+      isA<ThreadRejected>()
+          .having((e) => e.id, 'id', 5)
+          .having((e) => e.channelId, 'channelId', 10)
+          .having((e) => e.parentMessageId, 'parentMessageId', 'm1'),
+    );
   });
 }

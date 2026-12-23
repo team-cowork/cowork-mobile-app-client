@@ -5,6 +5,7 @@ import '../../../../shared/extensions/chat_avatar_color_mapping.dart';
 import '../../domain/chat_attachment.dart';
 import '../../domain/chat_message.dart';
 import '../../domain/chat_reaction.dart';
+import '../utils/attachment_labels.dart';
 
 /// [attachment] 이미지를 그릴 위젯. [index] 는 메시지 안에서 몇 번째 첨부인지.
 typedef AttachmentImageBuilder =
@@ -19,6 +20,7 @@ class ChatMessageRow extends StatelessWidget {
     this.onAttachmentTap,
     this.imageBuilder,
     this.onReactionTap,
+    this.onAuthorTap,
     super.key,
   });
 
@@ -37,6 +39,9 @@ class ChatMessageRow extends StatelessWidget {
   /// 반응 칩을 눌렀다. 그 이모지를 넘긴다. 없으면 칩을 눌러도 아무 일도 없다.
   final ValueChanged<String>? onReactionTap;
 
+  /// 작성자 아바타를 눌렀다. 없으면 아바타도 메시지 줄과 같이 눌린다.
+  final VoidCallback? onAuthorTap;
+
   @override
   Widget build(BuildContext context) {
     final Widget item = CoworkMessageItem(
@@ -44,12 +49,7 @@ class ChatMessageRow extends StatelessWidget {
       timestamp: message.timestamp,
       message: message.text,
       initials: message.author.avatarInitial,
-      avatar: CoworkAvatar(
-        initials: message.author.avatarInitial,
-        size: avatarSize,
-        backgroundColor: message.avatarColor.toColor(),
-        foregroundColor: AppColors.white,
-      ),
+      avatar: _avatar(),
       // 본문 칸 안에 그려야 파일만 있는 메시지도 머리줄 바로 아래에 붙는다.
       footer: _footer(context),
     );
@@ -58,12 +58,34 @@ class ChatMessageRow extends StatelessWidget {
     return InkWell(onTap: onTap, onLongPress: onLongPress, child: item);
   }
 
+  Widget _avatar() {
+    final avatar = CoworkAvatar(
+      initials: message.author.avatarInitial,
+      size: avatarSize,
+      backgroundColor: message.avatarColor.toColor(),
+      foregroundColor: AppColors.white,
+    );
+    if (onAuthorTap == null) return avatar;
+    // 메시지 줄 전체가 눌리는 InkWell 안이라, 아바타를 따로 떼어 프로필 열기를 준다.
+    return Semantics(
+      container: true,
+      button: true,
+      label: '${message.author.name} 프로필',
+      excludeSemantics: true,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onAuthorTap,
+        child: avatar,
+      ),
+    );
+  }
+
   Widget? _footer(BuildContext context) {
     final upload = message.upload;
     // 올리는 중에는 파일 카드 대신 진행률 하나로 보인다.
     if (upload != null && !upload.failed) {
       return CoworkFileUploadProgress(
-        filename: _uploadName(message.attachments),
+        filename: attachmentsLabel(message.attachments),
         progress: upload.progress,
       );
     }
@@ -95,8 +117,8 @@ class ChatMessageRow extends StatelessWidget {
           else
             CoworkAttachmentCard(
               filename: attachment.name,
-              subtitle: _sizeLabel(attachment.size),
-              icon: _iconFor(attachment),
+              subtitle: fileSizeLabel(attachment.size),
+              icon: attachmentIconOf(attachment.mimeType),
               onTap: onAttachmentTap == null
                   ? null
                   : () => onAttachmentTap!(index),
@@ -122,29 +144,6 @@ class ChatMessageRow extends StatelessWidget {
           ),
       ],
     );
-  }
-
-  /// `회의자료.pdf` / `회의자료.pdf 외 2개`.
-  static String _uploadName(List<ChatAttachment> attachments) =>
-      switch (attachments) {
-        [] => '',
-        [final only] => only.name,
-        [final first, ...] => '${first.name} 외 ${attachments.length - 1}개',
-      };
-
-  static IconData _iconFor(ChatAttachment attachment) =>
-      switch (attachment.mimeType.split('/').first) {
-        'image' => Icons.image_outlined,
-        'video' => Icons.videocam_outlined,
-        'audio' => Icons.audiotrack_outlined,
-        _ => Icons.insert_drive_file_outlined,
-      };
-
-  /// `512 B` / `3.4 KB` / `12.0 MB`.
-  static String _sizeLabel(int bytes) {
-    if (bytes < 1024) return '$bytes B';
-    if (bytes < 1024 * 1024) return '${(bytes / 1024).toStringAsFixed(1)} KB';
-    return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
   }
 }
 

@@ -26,6 +26,10 @@ abstract class ChannelEventResponse with _$ChannelEventResponse {
 
     /// 채널이 속한 프로젝트. 프로젝트에 속하지 않으면 null 이다.
     int? projectId,
+
+    /// 팀 채널 목록에서의 순서. 다른 사람이 순서를 바꾸면 옮겨진 채널마다
+    /// `channel:updated` 로 새 값이 온다.
+    int? position,
   }) = _ChannelEventResponse;
 
   factory ChannelEventResponse.fromJson(Map<String, dynamic> json) =>

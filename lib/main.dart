@@ -7,7 +7,9 @@ import 'package:cowork_app/feature/auth/data/auth_repository.dart';
 import 'package:cowork_app/feature/auth/data/dgsm_oauth_config.dart';
 import 'package:cowork_app/feature/auth/presentation/blocs/auth/auth_bloc.dart';
 import 'package:cowork_app/feature/channel/data/repositories/channel_repository.dart';
+import 'package:cowork_app/feature/channel/data/repositories/channel_role_policy_repository.dart';
 import 'package:cowork_app/feature/channel/data/repositories/channel_unread_repository.dart';
+import 'package:cowork_app/feature/channel/data/repositories/webhook_repository.dart';
 import 'package:cowork_app/feature/chat/data/repositories/chat_file_repository.dart';
 import 'package:cowork_app/feature/chat/data/repositories/dm_repository.dart';
 import 'package:cowork_app/feature/chat/data/repositories/message_repository.dart';
@@ -22,14 +24,17 @@ import 'package:cowork_app/feature/profile/data/repositories/github_repository.d
 import 'package:cowork_app/feature/issues/data/repositories/github_repo_repository.dart';
 import 'package:cowork_app/feature/issues/data/repositories/issue_repository.dart';
 import 'package:cowork_app/feature/profile/data/repositories/profile_repository.dart';
+import 'package:cowork_app/feature/pulls/data/repositories/pull_request_repository.dart';
 import 'package:cowork_app/feature/project/data/repositories/project_repository.dart';
 import 'package:cowork_app/feature/search/data/repositories/recent_search_repository.dart';
 import 'package:cowork_app/feature/search/data/repositories/search_repository.dart';
 import 'package:cowork_app/feature/search/presentation/widgets/clear_recent_search_on_logout.dart';
 import 'package:cowork_app/feature/setting/data/preference_repository.dart';
 import 'package:cowork_app/feature/setting/data/push_repository.dart';
+import 'package:cowork_app/feature/team/data/pending_invite.dart';
 import 'package:cowork_app/feature/team/data/repositories/team_github_repository.dart';
 import 'package:cowork_app/feature/team/data/repositories/team_repository.dart';
+import 'package:cowork_app/feature/team/data/repositories/team_role_repository.dart';
 import 'package:cowork_design_system/design_system.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
@@ -76,6 +81,10 @@ class CoworkApp extends StatelessWidget {
         ),
         RepositoryProvider(
           create: (context) =>
+              TeamRoleRepository(context.read<AuthRepository>()),
+        ),
+        RepositoryProvider(
+          create: (context) =>
               ChannelRepository(context.read<AuthRepository>()),
         ),
         RepositoryProvider(
@@ -112,12 +121,21 @@ class CoworkApp extends StatelessWidget {
               ChannelUnreadRepository(context.read<AuthRepository>()),
         ),
         RepositoryProvider(
+          create: (context) =>
+              WebhookRepository(context.read<AuthRepository>()),
+        ),
+        RepositoryProvider(
           create: (context) => DmRepository(context.read<AuthRepository>()),
         ),
         RepositoryProvider(
           create: (context) => SearchRepository(context.read<AuthRepository>()),
         ),
         RepositoryProvider(create: (_) => RecentSearchRepository()),
+        // 초대 링크로 받은 코드. 라우터가 받아 두고 홈이 참여 시트로 꺼내 쓴다.
+        RepositoryProvider(
+          create: (_) => PendingInvite(),
+          dispose: (invite) => invite.dispose(),
+        ),
         // 채팅 서버 소켓 연결은 앱에 하나만 두고 화면들이 나눠 쓴다.
         RepositoryProvider(
           create: (context) => ChatSocket(context.read<AuthRepository>()),
@@ -126,6 +144,10 @@ class CoworkApp extends StatelessWidget {
         RepositoryProvider(
           create: (context) =>
               PreferenceRepository(context.read<AuthRepository>()),
+        ),
+        RepositoryProvider(
+          create: (context) =>
+              ChannelRolePolicyRepository(context.read<AuthRepository>()),
         ),
         RepositoryProvider(
           create: (context) => IssueRepository(context.read<AuthRepository>()),
@@ -137,6 +159,10 @@ class CoworkApp extends StatelessWidget {
         RepositoryProvider(
           create: (context) =>
               TeamGithubRepository(context.read<AuthRepository>()),
+        ),
+        RepositoryProvider(
+          create: (context) =>
+              PullRequestRepository(context.read<AuthRepository>()),
         ),
         RepositoryProvider(
           create: (context) => PushRepository(context.read<AuthRepository>()),

@@ -127,6 +127,85 @@ class Profile extends Equatable {
   ];
 }
 
+/// 다른 사용자 프로필 시트에서 쓰는 도메인 모델.
+///
+/// 내 프로필([Profile])과 달리 GitHub 스트릭과 역할 뱃지는 없다. 역할(`roles`)은
+/// `GENERAL_STUDENT` 같은 서버 코드값이라 사람이 읽을 이름이 아니다.
+class UserProfile extends Equatable {
+  const UserProfile({
+    required this.id,
+    required this.name,
+    this.avatarUrl = '',
+    this.status = UserStatus.offline,
+    this.statusMessage = '',
+    this.description = '',
+    this.subtitle = '',
+    this.metaChips = const [],
+  });
+
+  /// `GET /users/{id}` 응답을 시트 모델로 바꾼다. 빈 문자열은 "없음"으로 본다.
+  factory UserProfile.fromUser(UserResponse user, {required int id}) {
+    final nickname = _text(user.nickname);
+    final specialty = _text(user.specialty);
+    final studentNumber = _text(user.studentNumber);
+    final major = _text(user.major);
+    final githubId = _text(user.githubId);
+
+    return UserProfile(
+      id: user.id ?? id,
+      name: _text(user.name) ?? nickname ?? '',
+      avatarUrl: _text(user.profileImageUrl) ?? '',
+      status: UserStatus.of(presence: user.status, custom: user.customStatus),
+      statusMessage: _text(user.statusMessage) ?? '',
+      description: _text(user.description) ?? '',
+      subtitle: [
+        if (nickname != null) '@$nickname',
+        if (specialty != null) specialty,
+      ].join(' · '),
+      metaChips: [
+        if (studentNumber != null) studentNumber,
+        if (major != null) major,
+        if (githubId != null) 'GitHub @$githubId',
+      ],
+    );
+  }
+
+  /// 사용자 id. DM 을 열 때 상대로 쓴다.
+  final int id;
+
+  /// 이름. 없으면 닉네임, 둘 다 없으면 빈 문자열.
+  final String name;
+
+  /// 프로필 사진 URL. 없으면 빈 문자열.
+  final String avatarUrl;
+
+  final UserStatus status;
+
+  /// 상태 메시지. 없으면 빈 문자열.
+  final String statusMessage;
+
+  /// 자기소개. 없으면 빈 문자열.
+  final String description;
+
+  /// 이름 아래 한 줄 소개 (예: @joon · 프론트엔드 개발자).
+  final String subtitle;
+
+  /// 학번·전공·GitHub 칩 라벨.
+  final List<String> metaChips;
+
+  @override
+  List<Object?> get props => [
+    id,
+    name,
+    avatarUrl,
+    status,
+    statusMessage,
+    description,
+    subtitle,
+    metaChips,
+  ];
+}
+
 /// 이름 옆에 붙는 역할/직군 뱃지.
 class ProfileBadge extends Equatable {
   const ProfileBadge({

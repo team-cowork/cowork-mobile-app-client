@@ -84,6 +84,9 @@ class _IssuesViewState extends State<IssuesView> {
                     await context.push('/issues/repos');
                     if (!bloc.isClosed) bloc.add(const IssuesEvent.requested());
                   },
+                  onPullsTap: target == null
+                      ? null
+                      : () => context.push('/pulls', extra: target),
                 ),
                 if (target == null)
                   const Expanded(
