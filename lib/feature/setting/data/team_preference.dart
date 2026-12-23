@@ -31,19 +31,15 @@ class TeamPreference extends Equatable {
   /// 닉네임 형식 안내에 보여 줄 예시. 정한 적 없으면 null.
   final String? nicknameFormatExample;
 
-  /// [clearExample] 이 true 면 [nicknameFormatExample] 을 무시하고 예시를 비운다.
   TeamPreference copyWith({
     bool? tagSpamBlock,
     bool? nicknameFormatEnforced,
     String? nicknameFormatExample,
-    bool clearExample = false,
   }) => TeamPreference(
     tagSpamBlock: tagSpamBlock ?? this.tagSpamBlock,
     nicknameFormatEnforced:
         nicknameFormatEnforced ?? this.nicknameFormatEnforced,
-    nicknameFormatExample: clearExample
-        ? null
-        : nicknameFormatExample ?? this.nicknameFormatExample,
+    nicknameFormatExample: nicknameFormatExample ?? this.nicknameFormatExample,
   );
 
   @override

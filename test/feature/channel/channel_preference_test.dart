@@ -184,9 +184,59 @@ void main() {
       await pumpEventQueue();
       gate.complete();
       await _failed(bloc);
+      expect(_data(bloc).voice?.bitrate, 96000);
+      await pumpEventQueue();
 
       expect(_data(bloc).voice?.bitrate, 96000);
       expect(server.voiceChannel['bitrate'], 96000);
+    });
+
+    test('연달아 바꾼 슬로우 모드가 모두 실패하면 서버에 남은 값으로 되돌린다', () async {
+      final server = FakePreferenceServer();
+      final bloc = await _loaded(server);
+      addTearDown(bloc.close);
+      final gate = Completer<void>();
+      server.gatesOnce['PUT $_text'] = gate.future;
+      server.rejections['PUT $_text'] = (500, '설정을 처리할 수 없습니다.');
+
+      bloc.add(const ChannelPreferenceEvent.slowmodeChanged(5));
+      await pumpEventQueue();
+      final nextGate = Completer<void>();
+      server.gatesOnce['PUT $_text'] = nextGate.future;
+      bloc.add(const ChannelPreferenceEvent.slowmodeChanged(10));
+      await pumpEventQueue();
+      expect(_data(bloc).text?.slowmodeSeconds, 10);
+      gate.complete();
+      await pumpEventQueue();
+      nextGate.complete();
+      await pumpEventQueue();
+
+      expect(server.calls, ['PUT $_text', 'PUT $_text']);
+      expect(_data(bloc).text?.slowmodeSeconds, 0);
+      expect(_data(bloc).errorMessage, isNotNull);
+    });
+
+    test('앞 변경만 저장되고 뒤 변경이 실패하면 저장된 값으로 되돌린다', () async {
+      final server = FakePreferenceServer();
+      final bloc = await _loaded(server);
+      addTearDown(bloc.close);
+      final gate = Completer<void>();
+      server.gatesOnce['PUT $_text'] = gate.future;
+
+      bloc.add(const ChannelPreferenceEvent.slowmodeChanged(5));
+      await pumpEventQueue();
+      final nextGate = Completer<void>();
+      server.gatesOnce['PUT $_text'] = nextGate.future;
+      server.rejectionsOnce['PUT $_text'] = (500, '설정을 처리할 수 없습니다.');
+      bloc.add(const ChannelPreferenceEvent.slowmodeChanged(10));
+      await pumpEventQueue();
+      gate.complete();
+      await pumpEventQueue();
+      nextGate.complete();
+      await pumpEventQueue();
+
+      expect(server.textChannel['slowmode_seconds'], 5);
+      expect(_data(bloc).text?.slowmodeSeconds, 5);
     });
 
     test('최대 인원이 거절되면 그 항목만 되돌린다', () async {

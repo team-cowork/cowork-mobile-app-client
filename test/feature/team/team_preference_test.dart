@@ -197,6 +197,52 @@ void main() {
       expect(_data(bloc).preference.nicknameFormatExample, 'B');
     });
 
+    test('연달아 바꾼 예시가 모두 실패하면 서버에 남은 예시로 되돌린다', () async {
+      final server = FakePreferenceServer();
+      server.team['nickname_format_example'] = '홍길동';
+      final bloc = await _loaded(server);
+      addTearDown(bloc.close);
+      final gate = Completer<void>();
+      server.gatesOnce['PUT $_team'] = gate.future;
+      server.rejections['PUT $_team'] = (500, '설정을 처리할 수 없습니다.');
+
+      bloc.add(const TeamPreferenceEvent.nicknameExampleChanged('A'));
+      await pumpEventQueue();
+      final nextGate = Completer<void>();
+      server.gatesOnce['PUT $_team'] = nextGate.future;
+      bloc.add(const TeamPreferenceEvent.nicknameExampleChanged('B'));
+      await pumpEventQueue();
+      gate.complete();
+      await pumpEventQueue();
+      nextGate.complete();
+      await pumpEventQueue();
+
+      expect(_data(bloc).preference.nicknameFormatExample, '홍길동');
+      expect(_data(bloc).errorMessage, isNotNull);
+    });
+
+    test('켰다가 바로 끈 요청이 모두 실패하면 꺼진 상태로 남는다', () async {
+      final server = FakePreferenceServer();
+      final bloc = await _loaded(server);
+      addTearDown(bloc.close);
+      final gate = Completer<void>();
+      server.gatesOnce['PUT $_team'] = gate.future;
+      server.rejections['PUT $_team'] = (500, '설정을 처리할 수 없습니다.');
+
+      bloc.add(const TeamPreferenceEvent.tagSpamBlockToggled(true));
+      await pumpEventQueue();
+      final nextGate = Completer<void>();
+      server.gatesOnce['PUT $_team'] = nextGate.future;
+      bloc.add(const TeamPreferenceEvent.tagSpamBlockToggled(false));
+      await pumpEventQueue();
+      gate.complete();
+      await pumpEventQueue();
+      nextGate.complete();
+      await pumpEventQueue();
+
+      expect(_data(bloc).preference.tagSpamBlock, isFalse);
+    });
+
     test('빈 예시는 보내지 않는다', () async {
       final server = FakePreferenceServer();
       final bloc = await _loaded(server);
