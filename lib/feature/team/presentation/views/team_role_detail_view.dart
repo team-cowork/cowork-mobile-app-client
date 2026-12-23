@@ -242,12 +242,13 @@ class TeamRoleDetailView extends StatelessWidget {
     final bloc = context.read<TeamRoleDetailBloc>();
     final holders = data.holders;
     final candidates = data.candidates;
+    final everyone = [...holders, ...candidates];
     return SettingsSection(
       title: '멤버 ${holders.length}명',
       children: [
         for (final member in holders)
           SettingsTile(
-            label: _nameOf(member),
+            label: _nameOf(member, everyone),
             trailing: data.role.isOwner
                 ? null
                 : CoworkIconButton(
@@ -256,7 +257,7 @@ class TeamRoleDetailView extends StatelessWidget {
                     variant: CoworkIconButtonVariant.ghost,
                     color: CoworkIconButtonColor.neutral,
                     enabled: editable,
-                    semanticLabel: '${_nameOf(member)}에게서 역할 빼기',
+                    semanticLabel: '${_nameOf(member, everyone)}에게서 역할 빼기',
                     onPressed: () => bloc.add(
                       TeamRoleDetailEvent.memberRemoved(member.userId),
                     ),
@@ -271,6 +272,7 @@ class TeamRoleDetailView extends StatelessWidget {
                     final userId = await _MemberPickerSheet.show(
                       context,
                       members: candidates,
+                      everyone: everyone,
                     );
                     if (userId != null && !bloc.isClosed) {
                       bloc.add(TeamRoleDetailEvent.memberAdded(userId));
@@ -302,8 +304,15 @@ class TeamRoleDetailView extends StatelessWidget {
   }
 }
 
-String _nameOf(TeamMember member) =>
-    member.name.isEmpty ? '알 수 없음' : member.name;
+/// [member] 를 [members] 안에서 가려낼 수 있는 이름. 이름을 못 읽었거나 같은 이름이 또
+/// 있으면 id 를 붙여, 누구에게 역할을 주고 빼는지 알 수 있게 한다.
+String _nameOf(TeamMember member, List<TeamMember> members) {
+  final ambiguous =
+      member.name.isEmpty ||
+      members.any((m) => m.userId != member.userId && m.name == member.name);
+  final name = member.name.isEmpty ? '알 수 없음' : member.name;
+  return ambiguous ? '$name (ID ${member.userId})' : name;
+}
 
 /// 권한 한 줄. 이름·설명과 켜고 끄는 스위치.
 class _PermissionTile extends StatelessWidget {
@@ -452,13 +461,17 @@ class _ColorSheet extends StatelessWidget {
 
 /// 역할을 줄 멤버를 고르는 시트. 고른 멤버의 사용자 id 를 돌려주고, 닫으면 null.
 class _MemberPickerSheet extends StatelessWidget {
-  const _MemberPickerSheet({required this.members});
+  const _MemberPickerSheet({required this.members, required this.everyone});
 
   final List<TeamMember> members;
+
+  /// 팀 멤버 모두. 이미 역할이 있는 사람과 이름이 같아도 가려낼 수 있게 한다.
+  final List<TeamMember> everyone;
 
   static Future<int?> show(
     BuildContext context, {
     required List<TeamMember> members,
+    required List<TeamMember> everyone,
   }) => showModalBottomSheet<int>(
     context: context,
     isScrollControlled: true,
@@ -466,7 +479,7 @@ class _MemberPickerSheet extends StatelessWidget {
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
     ),
-    builder: (_) => _MemberPickerSheet(members: members),
+    builder: (_) => _MemberPickerSheet(members: members, everyone: everyone),
   );
 
   @override
@@ -507,7 +520,7 @@ class _MemberPickerSheet extends StatelessWidget {
                           vertical: AppSpacing.s12,
                         ),
                         child: Text(
-                          _nameOf(member),
+                          _nameOf(member, everyone),
                           style: AppFont.subtextL.copyWith(
                             color: AppColors.darkOnSurface,
                           ),
