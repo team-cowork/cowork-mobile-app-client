@@ -74,6 +74,7 @@ class ChannelListBloc extends Bloc<ChannelListEvent, ChannelListState> {
     on<ChannelListReorderRequested>(_onReorderRequested);
     on<ChannelListTeamLeft>((event, emit) => _leaveTeam(event.teamId, emit));
     on<ChannelListTeamsRefreshed>(_onTeamsRefreshed);
+    on<ChannelListProjectsRefreshed>((event, emit) => _projectsChanged(emit));
     on<_ChannelListSocketEventReceived>(_onSocketEvent);
     on<_ChannelListReconnected>(_onReconnected);
     on<_ChannelListTeamInvited>(_onTeamInvited);
@@ -513,11 +514,7 @@ class ChannelListBloc extends Bloc<ChannelListEvent, ChannelListState> {
       case TeamAccessRevoked(:final teamId):
         await _leaveTeam(teamId, emit);
       case ProjectsChanged(:final teamId) when teamId == _teamId:
-        if (state is AsyncLoading<ChannelListData>) {
-          _projectsChangedWhileLoading = true;
-        } else {
-          await _refreshProjects(emit);
-        }
+        await _projectsChanged(emit);
       case ProjectsChanged():
         // 다른 팀의 프로젝트다. 그 팀으로 옮길 때 새로 읽는다.
         break;
@@ -919,6 +916,15 @@ class ChannelListBloc extends Bloc<ChannelListEvent, ChannelListState> {
   /// 읽은 프로젝트 목록을 반영한다. null(실패·낡은 응답)이면 보던 목록을 둔다.
   void _applyProjects(List<ProjectSummaryResponse>? projects) {
     if (projects != null) _projects = projects;
+  }
+
+  /// 보고 있는 팀의 프로젝트가 바뀌었다. 목록을 읽는 중이면 다 읽은 뒤에 다시 읽는다.
+  Future<void> _projectsChanged(Emitter<ChannelListState> emit) async {
+    if (state is AsyncLoading<ChannelListData>) {
+      _projectsChangedWhileLoading = true;
+    } else {
+      await _refreshProjects(emit);
+    }
   }
 
   /// 프로젝트 목록만 다시 읽어 그룹을 다시 묶는다. 화면을 로딩으로 바꾸지 않는다.

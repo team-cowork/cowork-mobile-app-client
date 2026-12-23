@@ -14,10 +14,15 @@ import '../../../profile/data/repositories/profile_repository.dart';
 import '../../../setting/data/preference_repository.dart';
 import '../../../setting/domain/enums/notification_level.dart';
 import '../../../team/data/repositories/team_repository.dart';
+import '../../../team/presentation/widgets/team_action_dialog.dart';
 import '../../data/repositories/channel_repository.dart';
 import '../../domain/channel_member.dart';
+import '../../domain/channel_settings.dart';
 import '../blocs/channel_settings/channel_settings_bloc.dart';
 
+/// 채널 설정 화면. 채널 화면의 더보기에서 들어온다.
+///
+/// 채널을 지우면 true 로 닫혀, 채널 화면도 닫힌다.
 class ChannelSettingsView extends StatelessWidget {
   const ChannelSettingsView({required this.channelId, super.key});
 
@@ -211,10 +216,14 @@ class ChannelSettingsView extends StatelessWidget {
                               ),
                           ],
                         ),
-                        const SettingsSection(
+                        SettingsSection(
                           title: '위험 구역',
                           children: [
-                            SettingsTile(label: '채널 삭제', destructive: true),
+                            SettingsTile(
+                              label: '채널 삭제',
+                              destructive: true,
+                              onTap: () => _deleteChannel(context, settings),
+                            ),
                           ],
                         ),
                       ],
@@ -227,6 +236,27 @@ class ChannelSettingsView extends StatelessWidget {
         );
       },
     );
+  }
+
+  /// 채널을 지울지 묻고, 지웠으면 true 로 화면을 닫는다. 채널 화면이 이어서 닫힌다.
+  Future<void> _deleteChannel(
+    BuildContext context,
+    ChannelSettings settings,
+  ) async {
+    final repository = context.read<ChannelRepository>();
+    final deleted = await TeamActionDialog.show(
+      context,
+      title: '채널을 삭제할까요?',
+      message: '"${settings.name}" 채널과 모든 대화 내용이 삭제되며, 되돌릴 수 없어요.',
+      confirmLabel: '삭제',
+      runningLabel: '삭제하는 중…',
+      failureTitle: '채널을 삭제하지 못했어요.',
+      action: () => repository.deleteChannel(channelId),
+    );
+    // 그사이 소켓 삭제 이벤트로 이미 닫혔으면 아래 화면을 닫지 않는다.
+    if (deleted && context.mounted && ModalRoute.of(context)!.isCurrent) {
+      context.pop(true);
+    }
   }
 
   static String _levelLabel(NotificationLevel? level) => switch (level) {

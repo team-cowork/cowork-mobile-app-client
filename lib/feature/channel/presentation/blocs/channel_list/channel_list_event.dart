@@ -22,6 +22,10 @@ sealed class ChannelListEvent extends Equatable {
   const factory ChannelListEvent.projectAdded(ProjectSummaryResponse project) =
       ChannelListProjectAdded;
 
+  /// 프로젝트 설정에서 돌아왔다. 프로젝트 이름이 바뀌었거나 프로젝트가 지워졌을 수 있다.
+  const factory ChannelListEvent.projectsRefreshed() =
+      ChannelListProjectsRefreshed;
+
   /// [teamId] 팀 순서 편집 화면에서 [before] 를 [after] 순서로 바꾸고 `완료` 를 눌렀다.
   ///
   /// 그룹은 프로젝트 그룹 순서와 그룹마다의 채널 순서다. 화면을 먼저 바꾸고 서버에
@@ -87,6 +91,10 @@ final class ChannelListProjectAdded extends ChannelListEvent {
 
   @override
   List<Object?> get props => [project];
+}
+
+final class ChannelListProjectsRefreshed extends ChannelListEvent {
+  const ChannelListProjectsRefreshed();
 }
 
 final class ChannelListReorderRequested extends ChannelListEvent {

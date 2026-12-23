@@ -28,6 +28,7 @@ import '../feature/notes/presentation/views/note_template_edit_view.dart';
 import '../feature/notes/presentation/views/note_templates_view.dart';
 import '../feature/notifications/presentation/views/notifications_view.dart';
 import '../feature/profile/presentation/views/edit_profile_view.dart';
+import '../feature/project/presentation/views/project_settings_view.dart';
 import '../feature/pulls/domain/pull_detail_args.dart';
 import '../feature/pulls/presentation/views/pull_detail_view.dart';
 import '../feature/pulls/presentation/views/pulls_view.dart';
@@ -109,6 +110,9 @@ int? _teamIdOf(GoRouterState state) =>
 
 int? _teamIdPathOf(GoRouterState state) =>
     int.tryParse(state.pathParameters['teamId'] ?? '');
+
+int? _projectIdOf(GoRouterState state) =>
+    int.tryParse(state.pathParameters['projectId'] ?? '');
 
 /// 앱 스킴 링크를 앱 안 경로로 바꾼다.
 ///
@@ -228,6 +232,13 @@ final GoRouter appRouter = GoRouter(
       redirect: (context, state) => _teamIdPathOf(state) == null ? '/' : null,
       builder: (context, state) =>
           TeamSettingsView(teamId: _teamIdPathOf(state)!),
+    ),
+    // 프로젝트를 지우면 true 로 닫힌다. id 가 숫자가 아니면 홈으로 보낸다.
+    GoRoute(
+      path: '/projects/:projectId/settings',
+      redirect: (context, state) => _projectIdOf(state) == null ? '/' : null,
+      builder: (context, state) =>
+          ProjectSettingsView(projectId: _projectIdOf(state)!),
     ),
     // 팀 메뉴 `멤버 초대`. id 가 숫자가 아니면 홈으로 보낸다.
     GoRoute(

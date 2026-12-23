@@ -135,7 +135,7 @@ class ChannelView extends StatelessWidget {
                     context.push('/chat/channel/$channelId/members'),
                 onMoreTap: _isDirect
                     ? () => _openDmMenu(context)
-                    : () => context.push('/chat/channel/$channelId/settings'),
+                    : () => _openSettings(context),
                 // 메시지를 보여 주는 종류에만 고정 메시지가 있다.
                 onPinsTap: switch (data.type) {
                   ChannelType.chat ||
@@ -311,13 +311,26 @@ class ChannelView extends StatelessWidget {
       ..showSnackBar(SnackBar(content: Text(message)));
   }
 
+  /// 채널 설정을 연다. 설정에서 채널을 지웠으면 이 화면도 닫는다.
+  ///
+  /// 소켓 `channel:deleted` 로도 닫히지만, 소켓이 끊겨 있어도 닫히게 결과를 본다.
+  Future<void> _openSettings(BuildContext context) async {
+    final deleted = await context.push<bool>(
+      '/chat/channel/$channelId/settings',
+    );
+    if (deleted == true && context.mounted) _close(context, '채널을 삭제했어요.');
+  }
+
   /// 채널을 더 볼 수 없게 됐다. 사유를 알리고, 위에 열린 스레드·설정까지 걷어 채널
   /// 화면을 닫는다. 채널로 바로 들어와 돌아갈 곳이 없으면 홈으로 간다.
   static void _close(BuildContext context, String reason) {
+    final route = ModalRoute.of(context);
+    // 이미 닫히는 중이면(설정에서 지워 닫은 직후 소켓 이벤트가 온 경우) 아래 화면을
+    // 닫지 않는다. 이 화면이 스택에 없으면 popUntil 이 홈까지 닫는다.
+    if (route == null || !route.isActive) return;
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(SnackBar(content: Text(reason)));
-    final route = ModalRoute.of(context);
     final navigator = Navigator.of(context);
     navigator.popUntil((other) => other == route);
     if (navigator.canPop()) {
