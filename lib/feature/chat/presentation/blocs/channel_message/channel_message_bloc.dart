@@ -17,6 +17,7 @@ import '../../../../channel/data/repositories/channel_repository.dart';
 import '../../../../channel/domain/enums/channel_type.dart';
 import '../../../../profile/data/repositories/profile_repository.dart';
 import '../../../data/model/chat_message_mapping.dart';
+import '../../../data/model/message_embed_updates.dart';
 import '../../../data/model/message_socket_event.dart';
 import '../../../data/model/message_type.dart';
 import '../../../data/model/requests/edit_message_request.dart';
@@ -159,6 +160,9 @@ class ChannelMessageBloc
   /// 메시지를 읽는 동안(처음 불러오기, 이후 메시지 읽기) 온 소켓 이벤트. 목록을 받은
   /// 뒤 순서대로 반영한다. 읽는 사이 저장된 메시지를 응답과 소켓 양쪽에서 놓치지 않는다.
   final _pending = <MessageSocketEvent>[];
+
+  /// 이전 메시지 읽기·다시 맞추기처럼 [_pending] 에 쌓지 않고 읽는 동안 온 미리보기 갱신.
+  final _embedUpdates = MessageEmbedUpdates();
 
   int? _myId;
   bool _hasOlder = false;
@@ -313,11 +317,14 @@ class ChannelMessageBloc
     _emit(emit);
     final generation = _generation;
     try {
-      final older = await _messageRepository.fetchMessages(
-        channelId,
-        before: oldest.id,
-      );
-      await _fetchAuthors(older);
+      final older = await _embedUpdates.load(() async {
+        final older = await _messageRepository.fetchMessages(
+          channelId,
+          before: oldest.id,
+        );
+        await _fetchAuthors(older);
+        return older;
+      });
       if (generation != _generation) return;
       final known = {for (final message in _messages) message.id};
       _messages.insertAll(0, [
@@ -862,6 +869,9 @@ class ChannelMessageBloc
     Emitter<ChannelMessageState> emit,
   ) {
     if (_closedReason != null) return;
+    if (event.event case final MessageEmbedsUpdated update) {
+      _embedUpdates.record(update);
+    }
     if (_header == null || _loadingNewer) {
       _pending.add(event.event);
       return;
@@ -1003,6 +1013,11 @@ class ChannelMessageBloc
         if (index == -1) return false;
         _messages[index] = _messages[index].copyWith(content: content);
         return true;
+      case MessageEmbedsUpdated(:final messageId, :final embeds):
+        final index = _messages.indexWhere((other) => other.id == messageId);
+        if (index == -1) return false;
+        _messages[index] = _messages[index].copyWith(embeds: embeds);
+        return true;
       case MessageDeleted(:final messageId):
         final before = _messages.length;
         _messages.removeWhere((other) => other.id == messageId);
@@ -1061,8 +1076,11 @@ class ChannelMessageBloc
   /// 오래된 메시지는 이어지는 경우에만 남긴다. 읽는 사이 소켓으로 온 더 최근 메시지와
   /// 저장 확인이 안 된 보낸 메시지는 그 뒤에 둔다.
   Future<void> _syncLatest() async {
-    final page = await _messageRepository.fetchMessages(channelId);
-    await _fetchAuthors(page);
+    final page = await _embedUpdates.load(() async {
+      final page = await _messageRepository.fetchMessages(channelId);
+      await _fetchAuthors(page);
+      return page;
+    });
     _resyncSkipped = false;
 
     final fetchedIds = {for (final message in page) message.id};

@@ -669,4 +669,62 @@ void main() {
       );
     });
   });
+
+  group('링크 미리보기 갱신은', () {
+    const embed = {
+      'url': 'https://example.com/a',
+      'siteName': null,
+      'title': '가',
+      'description': null,
+      'imageUrl': null,
+      'color': null,
+    };
+
+    test('부모 메시지와 답글에 붙인다', () async {
+      final socket = FakeChatSocket();
+      final bloc = await _loaded(_gateway(), socket);
+      addTearDown(bloc.close);
+
+      socket
+        ..push('message:embeds:updated', {
+          'messageId': 'm1',
+          'embeds': [embed],
+        })
+        ..push('message:embeds:updated', {
+          'messageId': 'r1',
+          'embeds': [embed],
+        });
+      await pumpEventQueue();
+
+      expect(_data(bloc).rootMessage.embeds.single.title, '가');
+      expect(
+        _data(bloc).replies.firstWhere((r) => r.id == 'r1').embeds.single.url,
+        'https://example.com/a',
+      );
+    });
+
+    test('답글을 다시 읽는 사이 온 것도 다시 읽은 답글에 남긴다', () async {
+      final gateway = _gateway();
+      final socket = FakeChatSocket();
+      final bloc = await _loaded(gateway, socket);
+      addTearDown(bloc.close);
+
+      final gate = Completer<void>();
+      gateway.listGate = gate.future;
+      socket.reconnect();
+      await pumpEventQueue();
+      socket.push('message:embeds:updated', {
+        'messageId': 'r2',
+        'embeds': [embed],
+      });
+      await pumpEventQueue();
+      gate.complete();
+      await pumpEventQueue();
+
+      expect(
+        _data(bloc).replies.firstWhere((r) => r.id == 'r2').embeds,
+        hasLength(1),
+      );
+    });
+  });
 }

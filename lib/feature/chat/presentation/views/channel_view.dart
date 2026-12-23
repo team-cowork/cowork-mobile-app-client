@@ -25,11 +25,13 @@ import '../../../profile/presentation/widgets/user_profile_sheet.dart';
 import '../../data/repositories/chat_file_repository.dart';
 import '../../data/repositories/dm_repository.dart';
 import '../../data/repositories/message_repository.dart';
+import '../../domain/chat_embed.dart';
 import '../../domain/chat_message.dart';
 import '../blocs/channel_message/channel_message_bloc.dart';
 import '../blocs/channel_typing/channel_typing_bloc.dart';
 import '../blocs/dm_block/dm_block_bloc.dart';
 import '../utils/attachment_opener.dart';
+import '../utils/embed_link_opener.dart';
 import '../widgets/attachment_image_preview.dart';
 import '../widgets/chat_message_row.dart';
 import '../widgets/file_share_channel_body.dart';
@@ -673,6 +675,7 @@ class _MessageListState extends State<_MessageList> {
         ChannelMessageEvent.reactionToggled(message.id, emoji),
       ),
       onAttachmentTap: (index) => _openAttachment(context, message, index),
+      onEmbedTap: _openEmbed,
       imageBuilder: (index, attachment) => AttachmentImagePreview(
         key: ValueKey('${message.id}/$index'),
         repository: context.read<MessageRepository>(),
@@ -715,6 +718,11 @@ class _MessageListState extends State<_MessageList> {
     final channelId = rowContext.read<ChannelMessageBloc>().channelId;
     final failure = await _attachmentOpener.open(channelId, message.id, index);
     // 줄이 스크롤 밖으로 나가 사라져도 안내는 목록 화면 기준으로 띄운다.
+    if (failure != null && mounted) ChannelView._notify(context, failure);
+  }
+
+  Future<void> _openEmbed(ChatEmbed embed) async {
+    final failure = await openEmbedLink(embed, widget.openUrl);
     if (failure != null && mounted) ChannelView._notify(context, failure);
   }
 

@@ -1,9 +1,11 @@
 import '../../../../shared/domain/profile_entity.dart';
 import '../../../../shared/utils/chat_author.dart';
 import '../../domain/chat_attachment.dart';
+import '../../domain/chat_embed.dart';
 import '../../domain/chat_message.dart';
 import '../../domain/chat_reaction.dart';
 import '../../domain/chat_upload.dart';
+import 'responses/embed_response.dart';
 import 'responses/message_response.dart';
 import 'responses/reaction_response.dart';
 
@@ -103,8 +105,44 @@ ChatMessage chatMessageOf(
         ),
   ],
   pinned: message.isPinned,
+  embeds: [
+    for (final embed in message.embeds)
+      if (chatEmbedOf(embed) case final card?) card,
+  ],
   personId: message.personId,
 );
+
+/// 서버 링크 미리보기를 화면 카드로. 열 수 없는 주소(`http`·`https` 가 아닌 것)면 null.
+/// 이미지 주소가 그렇거나 색이 `#RRGGBB` 꼴이 아니면 그 값만 뺀다.
+ChatEmbed? chatEmbedOf(EmbedResponse embed) {
+  if (!_isWebUrl(embed.url)) return null;
+  final color = embed.color;
+  return ChatEmbed(
+    url: embed.url,
+    siteName: _nonBlank(embed.siteName),
+    title: _nonBlank(embed.title),
+    description: _nonBlank(embed.description),
+    imageUrl: switch (embed.imageUrl) {
+      final url? when _isWebUrl(url) => url,
+      _ => null,
+    },
+    color: color != null && _colorPattern.hasMatch(color)
+        ? int.parse(color.substring(1), radix: 16)
+        : null,
+  );
+}
+
+final _colorPattern = RegExp(r'^#[0-9a-fA-F]{6}$');
+
+bool _isWebUrl(String value) {
+  final uri = Uri.tryParse(value);
+  return uri != null &&
+      (uri.scheme == 'http' || uri.scheme == 'https') &&
+      uri.host.isNotEmpty;
+}
+
+String? _nonBlank(String? value) =>
+    value == null || value.trim().isEmpty ? null : value;
 
 /// `오늘 14:20` / `어제 09:05` / `3월 2일 18:00` / `2025년 3월 2일 18:00`.
 String chatTimestampOf(DateTime createdAt, {DateTime? now}) {
