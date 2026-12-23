@@ -26,7 +26,8 @@ class PullsBloc extends Bloc<PullsEvent, PullsState> {
   final IssueTarget target;
 
   /// 이 화면에서 머지하거나 닫은 PR 번호. 서버 목록이 웹훅으로 늦게 맞춰져, 다시 읽어도
-  /// 한동안 열린 PR 로 올 수 있어 걸러 낸다.
+  /// 한동안 열린 PR 로 올 수 있어 걸러 낸다. 서버 목록에서 한 번 빠지면 지운다. 그 뒤에
+  /// 다시 오면 GitHub 에서 다시 연 PR 이라 보여야 한다.
   final _removed = <int>{};
 
   PullsData? get _data => switch (state) {
@@ -77,7 +78,13 @@ class PullsBloc extends Bloc<PullsEvent, PullsState> {
   bool _keep(PullRequest pull) => !_removed.contains(pull.number);
 
   Future<PullsData> _fetch() async {
+    // 기다리는 사이 닫은 PR 은 이 응답으로 판단하지 않는다.
+    final removedBefore = {..._removed};
     final board = await _repository.fetchBoard(target);
+    final open = {
+      for (final pull in [...board.inReview, ...board.draft]) pull.number,
+    };
+    _removed.removeAll(removedBefore.difference(open));
     return PullsData(
       inReview: [
         for (final pull in board.inReview) pullRequestOf(pull),

@@ -91,6 +91,26 @@ void main() {
       expect(_data(bloc).inReview.map((p) => p.number), [10]);
     });
 
+    test('뺀 PR 이 서버 목록에서 빠졌다가 다시 열리면 보인다', () async {
+      final server = FakePullServer();
+      final bloc = await _loadedList(server);
+      addTearDown(bloc.close);
+      Future<void> refresh() {
+        final done = Completer<void>();
+        bloc.add(PullsEvent.refreshed(done: done));
+        return done.future;
+      }
+
+      final all = server.inReview;
+      bloc.add(const PullsEvent.removed(12));
+      server.inReview = [all.last];
+      await refresh();
+      server.inReview = all;
+      await refresh();
+
+      expect(_data(bloc).inReview.map((p) => p.number), [12, 10]);
+    });
+
     test('머지하거나 닫은 PR 을 다시 읽지 않고 뺀다', () async {
       final server = FakePullServer();
       final bloc = await _loadedList(server);
@@ -176,6 +196,43 @@ void main() {
       expect(state.done, PullAction.merge);
       expect(state.pending, isNull);
       expect(server.calls.last, 'POST $_repo/12/merge');
+    });
+
+    for (final action in [PullAction.approve, PullAction.merge]) {
+      test('보는 사이 파일이 바뀌었으면 ${action.name} 을 보내지 않고 새 파일을 보인다', () async {
+        final server = FakePullServer();
+        final bloc = await _loadedDetail(server);
+        addTearDown(bloc.close);
+        server.files = [
+          {...server.files.first, 'patch': '@@ -1 +1 @@\n-old\n+changed'},
+        ];
+
+        bloc.add(PullDetailEvent.actionRequested(action));
+        final state = await bloc.stream.firstWhere((s) => s.notice != null);
+
+        expect(server.calls.where((c) => c.startsWith('POST')), isEmpty);
+        expect((state.files as AsyncSuccess).data, hasLength(1));
+        expect(state.pending, isNull);
+
+        // 새 파일을 봤으니 다시 누르면 보낸다.
+        bloc.add(PullDetailEvent.actionRequested(action));
+        await pumpEventQueue();
+        expect(server.calls, contains('POST $_repo/12/${action.name}'));
+      });
+    }
+
+    test('바뀐 파일을 다시 확인하지 못하면 머지를 보내지 않는다', () async {
+      final server = FakePullServer();
+      final bloc = await _loadedDetail(server);
+      addTearDown(bloc.close);
+      server.failing['GET $_repo/12/files'] = (500, '서버 오류');
+
+      bloc.add(const PullDetailEvent.actionRequested(PullAction.merge));
+      final state = await bloc.stream.firstWhere((s) => s.notice != null);
+
+      expect(server.calls.where((c) => c.startsWith('POST')), isEmpty);
+      expect(state.pending, isNull);
+      expect(state.done, isNull);
     });
 
     test('충돌로 머지하지 못하면 서버 사유를 알리고 그대로 둔다', () async {
@@ -391,6 +448,7 @@ void main() {
       await tester.tap(find.text('머지'));
       await tester.pumpAndSettle();
       expect(find.text('이 PR을 머지할까요?'), findsOneWidget);
+      expect(find.textContaining('feat/login 브랜치도 삭제돼요.'), findsOneWidget);
       await tester.tapAt(const Offset(5, 5));
       await tester.pumpAndSettle();
 
