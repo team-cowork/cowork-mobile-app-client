@@ -41,8 +41,14 @@ sealed class ChannelSocketEvent {
       :viewType,
       :projectId,
       :position,
+      :archived,
     ) = payload;
     return switch (event.name) {
+      // 채널 목록 API 는 보관된 채널을 주지 않고, 순서 변경도 보관된 id 가 섞이면 거절한다.
+      // 복원하면 `archived: false` 로 와서 아래에서 다시 들어간다.
+      'channel:created' || 'channel:updated'
+          when channelId != null && archived =>
+        ChannelRemoved('$channelId'),
       // 홈은 같은 id 의 채널을 통째로 바꾸므로, 이름이나 유형이 빠진 채 오면 기존 값을
       // 기본값으로 덮는다. 서버는 늘 다 보내지만, 빠져 오면 덮지 않고 버린다.
       'channel:created' || 'channel:updated'
@@ -84,9 +90,10 @@ final class ChannelUpserted extends ChannelListChange {
   final Channel channel;
 }
 
-/// 채널이 지워졌거나 더는 읽을 수 없다. (`channel:deleted` / `channel:access:revoked`)
+/// 채널이 지워졌거나 보관됐거나 더는 읽을 수 없다. (`channel:deleted` /
+/// `archived` 인 `channel:updated` / `channel:access:revoked`)
 ///
-/// 채널 목록 API 도 읽을 수 있는 채널만 주므로 둘 다 목록에서 뺀다.
+/// 채널 목록 API 도 읽을 수 있고 보관되지 않은 채널만 주므로 모두 목록에서 뺀다.
 final class ChannelRemoved extends ChannelListChange {
   const ChannelRemoved(this.channelId);
 

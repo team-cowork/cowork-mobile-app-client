@@ -19,7 +19,8 @@ mixin _$ChannelEventResponse {
  String? get viewType;/// 채널이 속한 프로젝트. 프로젝트에 속하지 않으면 null 이다.
  int? get projectId;/// 팀 채널 목록에서의 순서. 다른 사람이 순서를 바꾸면 옮겨진 채널마다
 /// `channel:updated` 로 새 값이 온다.
- int? get position;
+ int? get position;/// 보관됐는지. 보관·복원도 `channel:updated` 로 온다. 오래된 서버는 보내지 않는다.
+ bool get archived;
 /// Create a copy of ChannelEventResponse
 /// with the given fields replaced by the non-null parameter values.
 @JsonKey(includeFromJson: false, includeToJson: false)
@@ -32,16 +33,16 @@ $ChannelEventResponseCopyWith<ChannelEventResponse> get copyWith => _$ChannelEve
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is ChannelEventResponse&&(identical(other.channelId, channelId) || other.channelId == channelId)&&(identical(other.teamId, teamId) || other.teamId == teamId)&&(identical(other.name, name) || other.name == name)&&(identical(other.viewType, viewType) || other.viewType == viewType)&&(identical(other.projectId, projectId) || other.projectId == projectId)&&(identical(other.position, position) || other.position == position));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is ChannelEventResponse&&(identical(other.channelId, channelId) || other.channelId == channelId)&&(identical(other.teamId, teamId) || other.teamId == teamId)&&(identical(other.name, name) || other.name == name)&&(identical(other.viewType, viewType) || other.viewType == viewType)&&(identical(other.projectId, projectId) || other.projectId == projectId)&&(identical(other.position, position) || other.position == position)&&(identical(other.archived, archived) || other.archived == archived));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hash(runtimeType,channelId,teamId,name,viewType,projectId,position);
+int get hashCode => Object.hash(runtimeType,channelId,teamId,name,viewType,projectId,position,archived);
 
 @override
 String toString() {
-  return 'ChannelEventResponse(channelId: $channelId, teamId: $teamId, name: $name, viewType: $viewType, projectId: $projectId, position: $position)';
+  return 'ChannelEventResponse(channelId: $channelId, teamId: $teamId, name: $name, viewType: $viewType, projectId: $projectId, position: $position, archived: $archived)';
 }
 
 
@@ -52,7 +53,7 @@ abstract mixin class $ChannelEventResponseCopyWith<$Res>  {
   factory $ChannelEventResponseCopyWith(ChannelEventResponse value, $Res Function(ChannelEventResponse) _then) = _$ChannelEventResponseCopyWithImpl;
 @useResult
 $Res call({
- int? channelId, int? teamId, String? name, String? viewType, int? projectId, int? position
+ int? channelId, int? teamId, String? name, String? viewType, int? projectId, int? position, bool archived
 });
 
 
@@ -69,7 +70,7 @@ class _$ChannelEventResponseCopyWithImpl<$Res>
 
 /// Create a copy of ChannelEventResponse
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? channelId = freezed,Object? teamId = freezed,Object? name = freezed,Object? viewType = freezed,Object? projectId = freezed,Object? position = freezed,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? channelId = freezed,Object? teamId = freezed,Object? name = freezed,Object? viewType = freezed,Object? projectId = freezed,Object? position = freezed,Object? archived = null,}) {
   return _then(_self.copyWith(
 channelId: freezed == channelId ? _self.channelId : channelId // ignore: cast_nullable_to_non_nullable
 as int?,teamId: freezed == teamId ? _self.teamId : teamId // ignore: cast_nullable_to_non_nullable
@@ -77,7 +78,8 @@ as int?,name: freezed == name ? _self.name : name // ignore: cast_nullable_to_no
 as String?,viewType: freezed == viewType ? _self.viewType : viewType // ignore: cast_nullable_to_non_nullable
 as String?,projectId: freezed == projectId ? _self.projectId : projectId // ignore: cast_nullable_to_non_nullable
 as int?,position: freezed == position ? _self.position : position // ignore: cast_nullable_to_non_nullable
-as int?,
+as int?,archived: null == archived ? _self.archived : archived // ignore: cast_nullable_to_non_nullable
+as bool,
   ));
 }
 
@@ -162,10 +164,10 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( int? channelId,  int? teamId,  String? name,  String? viewType,  int? projectId,  int? position)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( int? channelId,  int? teamId,  String? name,  String? viewType,  int? projectId,  int? position,  bool archived)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _ChannelEventResponse() when $default != null:
-return $default(_that.channelId,_that.teamId,_that.name,_that.viewType,_that.projectId,_that.position);case _:
+return $default(_that.channelId,_that.teamId,_that.name,_that.viewType,_that.projectId,_that.position,_that.archived);case _:
   return orElse();
 
 }
@@ -183,10 +185,10 @@ return $default(_that.channelId,_that.teamId,_that.name,_that.viewType,_that.pro
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( int? channelId,  int? teamId,  String? name,  String? viewType,  int? projectId,  int? position)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( int? channelId,  int? teamId,  String? name,  String? viewType,  int? projectId,  int? position,  bool archived)  $default,) {final _that = this;
 switch (_that) {
 case _ChannelEventResponse():
-return $default(_that.channelId,_that.teamId,_that.name,_that.viewType,_that.projectId,_that.position);case _:
+return $default(_that.channelId,_that.teamId,_that.name,_that.viewType,_that.projectId,_that.position,_that.archived);case _:
   throw StateError('Unexpected subclass');
 
 }
@@ -203,10 +205,10 @@ return $default(_that.channelId,_that.teamId,_that.name,_that.viewType,_that.pro
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( int? channelId,  int? teamId,  String? name,  String? viewType,  int? projectId,  int? position)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( int? channelId,  int? teamId,  String? name,  String? viewType,  int? projectId,  int? position,  bool archived)?  $default,) {final _that = this;
 switch (_that) {
 case _ChannelEventResponse() when $default != null:
-return $default(_that.channelId,_that.teamId,_that.name,_that.viewType,_that.projectId,_that.position);case _:
+return $default(_that.channelId,_that.teamId,_that.name,_that.viewType,_that.projectId,_that.position,_that.archived);case _:
   return null;
 
 }
@@ -218,7 +220,7 @@ return $default(_that.channelId,_that.teamId,_that.name,_that.viewType,_that.pro
 
 @JsonSerializable(checked: true)
 class _ChannelEventResponse implements ChannelEventResponse {
-  const _ChannelEventResponse({this.channelId, this.teamId, this.name, this.viewType, this.projectId, this.position});
+  const _ChannelEventResponse({this.channelId, this.teamId, this.name, this.viewType, this.projectId, this.position, this.archived = false});
   factory _ChannelEventResponse.fromJson(Map<String, dynamic> json) => _$ChannelEventResponseFromJson(json);
 
 @override final  int? channelId;
@@ -231,6 +233,8 @@ class _ChannelEventResponse implements ChannelEventResponse {
 /// 팀 채널 목록에서의 순서. 다른 사람이 순서를 바꾸면 옮겨진 채널마다
 /// `channel:updated` 로 새 값이 온다.
 @override final  int? position;
+/// 보관됐는지. 보관·복원도 `channel:updated` 로 온다. 오래된 서버는 보내지 않는다.
+@override@JsonKey() final  bool archived;
 
 /// Create a copy of ChannelEventResponse
 /// with the given fields replaced by the non-null parameter values.
@@ -245,16 +249,16 @@ Map<String, dynamic> toJson() {
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is _ChannelEventResponse&&(identical(other.channelId, channelId) || other.channelId == channelId)&&(identical(other.teamId, teamId) || other.teamId == teamId)&&(identical(other.name, name) || other.name == name)&&(identical(other.viewType, viewType) || other.viewType == viewType)&&(identical(other.projectId, projectId) || other.projectId == projectId)&&(identical(other.position, position) || other.position == position));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is _ChannelEventResponse&&(identical(other.channelId, channelId) || other.channelId == channelId)&&(identical(other.teamId, teamId) || other.teamId == teamId)&&(identical(other.name, name) || other.name == name)&&(identical(other.viewType, viewType) || other.viewType == viewType)&&(identical(other.projectId, projectId) || other.projectId == projectId)&&(identical(other.position, position) || other.position == position)&&(identical(other.archived, archived) || other.archived == archived));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hash(runtimeType,channelId,teamId,name,viewType,projectId,position);
+int get hashCode => Object.hash(runtimeType,channelId,teamId,name,viewType,projectId,position,archived);
 
 @override
 String toString() {
-  return 'ChannelEventResponse(channelId: $channelId, teamId: $teamId, name: $name, viewType: $viewType, projectId: $projectId, position: $position)';
+  return 'ChannelEventResponse(channelId: $channelId, teamId: $teamId, name: $name, viewType: $viewType, projectId: $projectId, position: $position, archived: $archived)';
 }
 
 
@@ -265,7 +269,7 @@ abstract mixin class _$ChannelEventResponseCopyWith<$Res> implements $ChannelEve
   factory _$ChannelEventResponseCopyWith(_ChannelEventResponse value, $Res Function(_ChannelEventResponse) _then) = __$ChannelEventResponseCopyWithImpl;
 @override @useResult
 $Res call({
- int? channelId, int? teamId, String? name, String? viewType, int? projectId, int? position
+ int? channelId, int? teamId, String? name, String? viewType, int? projectId, int? position, bool archived
 });
 
 
@@ -282,7 +286,7 @@ class __$ChannelEventResponseCopyWithImpl<$Res>
 
 /// Create a copy of ChannelEventResponse
 /// with the given fields replaced by the non-null parameter values.
-@override @pragma('vm:prefer-inline') $Res call({Object? channelId = freezed,Object? teamId = freezed,Object? name = freezed,Object? viewType = freezed,Object? projectId = freezed,Object? position = freezed,}) {
+@override @pragma('vm:prefer-inline') $Res call({Object? channelId = freezed,Object? teamId = freezed,Object? name = freezed,Object? viewType = freezed,Object? projectId = freezed,Object? position = freezed,Object? archived = null,}) {
   return _then(_ChannelEventResponse(
 channelId: freezed == channelId ? _self.channelId : channelId // ignore: cast_nullable_to_non_nullable
 as int?,teamId: freezed == teamId ? _self.teamId : teamId // ignore: cast_nullable_to_non_nullable
@@ -290,7 +294,8 @@ as int?,name: freezed == name ? _self.name : name // ignore: cast_nullable_to_no
 as String?,viewType: freezed == viewType ? _self.viewType : viewType // ignore: cast_nullable_to_non_nullable
 as String?,projectId: freezed == projectId ? _self.projectId : projectId // ignore: cast_nullable_to_non_nullable
 as int?,position: freezed == position ? _self.position : position // ignore: cast_nullable_to_non_nullable
-as int?,
+as int?,archived: null == archived ? _self.archived : archived // ignore: cast_nullable_to_non_nullable
+as bool,
   ));
 }
 

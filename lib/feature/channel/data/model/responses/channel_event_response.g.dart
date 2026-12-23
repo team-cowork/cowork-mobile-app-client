@@ -16,6 +16,7 @@ _ChannelEventResponse _$ChannelEventResponseFromJson(
     viewType: $checkedConvert('viewType', (v) => v as String?),
     projectId: $checkedConvert('projectId', (v) => (v as num?)?.toInt()),
     position: $checkedConvert('position', (v) => (v as num?)?.toInt()),
+    archived: $checkedConvert('archived', (v) => v as bool? ?? false),
   );
   return val;
 });
@@ -29,4 +30,5 @@ Map<String, dynamic> _$ChannelEventResponseToJson(
   'viewType': instance.viewType,
   'projectId': instance.projectId,
   'position': instance.position,
+  'archived': instance.archived,
 };

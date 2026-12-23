@@ -32,6 +32,23 @@ void main() {
     }
   });
 
+  test('보관된 channel:updated 는 채널을 빼고, 복원되면 다시 넣는다', () {
+    ChannelSocketEvent? updated({required bool archived}) =>
+        ChannelSocketEvent.from((
+          name: 'channel:updated',
+          data: {
+            'channelId': 7,
+            'teamId': 1,
+            'name': '회의',
+            'viewType': 'TEXT',
+            'archived': archived,
+          },
+        ));
+
+    expect((updated(archived: true)! as ChannelRemoved).channelId, '7');
+    expect((updated(archived: false)! as ChannelUpserted).channel.id, '7');
+  });
+
   test('team:access:revoked 는 팀 id 를 담는다', () {
     final event = ChannelSocketEvent.from((
       name: 'team:access:revoked',
