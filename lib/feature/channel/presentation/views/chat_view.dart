@@ -114,6 +114,8 @@ class ChatView extends StatelessWidget {
                   onInviteMembers: () => context.push('/teams/$teamId/invite'),
                   onCreateChannel: () => _createChannel(context, teamId),
                   onCreateProject: () => _createProject(context, teamId),
+                  onReorder: () =>
+                      _reorder(context, teamId, data.channelGroups),
                   // 소유자는 소유권을 넘기기 전엔 나갈 수 없다(서버 403).
                   onLeaveTeam: data.isTeamOwner
                       ? null
@@ -283,6 +285,35 @@ class ChatView extends StatelessWidget {
         ),
       ),
     );
+  }
+
+  /// 순서 편집 화면을 열고, `완료` 로 돌아오면 그 순서로 저장한다.
+  ///
+  /// 홈은 저장을 기다리지 않고 바로 새 순서로 바뀐다. 실패하면 되돌리고 알린다.
+  static Future<void> _reorder(
+    BuildContext context,
+    int teamId,
+    List<ChannelGroup> groups,
+  ) async {
+    final bloc = context.read<ChannelListBloc>();
+    final messenger = ScaffoldMessenger.of(context);
+    final edited = await context.push<List<ChannelGroup>>(
+      '/chat/reorder',
+      extra: groups,
+    );
+    if (edited == null || bloc.isClosed) return;
+    final done = Completer<String?>();
+    bloc.add(
+      ChannelListEvent.reorderRequested(
+        teamId: teamId,
+        before: groups,
+        after: edited,
+        done: done,
+      ),
+    );
+    final failure = await done.future;
+    if (failure == null) return;
+    messenger.showSnackBar(SnackBar(content: Text('순서를 바꾸지 못했어요. $failure')));
   }
 
   /// 프로젝트 생성 시트를 띄우고, 만들어지면 빈 그룹으로 붙이고 알린다.

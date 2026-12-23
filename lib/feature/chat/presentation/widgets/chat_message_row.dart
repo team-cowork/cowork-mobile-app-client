@@ -5,6 +5,7 @@ import '../../../../shared/extensions/chat_avatar_color_mapping.dart';
 import '../../domain/chat_attachment.dart';
 import '../../domain/chat_message.dart';
 import '../../domain/chat_reaction.dart';
+import '../utils/attachment_labels.dart';
 
 /// [attachment] 이미지를 그릴 위젯. [index] 는 메시지 안에서 몇 번째 첨부인지.
 typedef AttachmentImageBuilder =
@@ -84,7 +85,7 @@ class ChatMessageRow extends StatelessWidget {
     // 올리는 중에는 파일 카드 대신 진행률 하나로 보인다.
     if (upload != null && !upload.failed) {
       return CoworkFileUploadProgress(
-        filename: _uploadName(message.attachments),
+        filename: attachmentsLabel(message.attachments),
         progress: upload.progress,
       );
     }
@@ -116,8 +117,8 @@ class ChatMessageRow extends StatelessWidget {
           else
             CoworkAttachmentCard(
               filename: attachment.name,
-              subtitle: _sizeLabel(attachment.size),
-              icon: _iconFor(attachment),
+              subtitle: fileSizeLabel(attachment.size),
+              icon: attachmentIconOf(attachment.mimeType),
               onTap: onAttachmentTap == null
                   ? null
                   : () => onAttachmentTap!(index),
@@ -143,29 +144,6 @@ class ChatMessageRow extends StatelessWidget {
           ),
       ],
     );
-  }
-
-  /// `회의자료.pdf` / `회의자료.pdf 외 2개`.
-  static String _uploadName(List<ChatAttachment> attachments) =>
-      switch (attachments) {
-        [] => '',
-        [final only] => only.name,
-        [final first, ...] => '${first.name} 외 ${attachments.length - 1}개',
-      };
-
-  static IconData _iconFor(ChatAttachment attachment) =>
-      switch (attachment.mimeType.split('/').first) {
-        'image' => Icons.image_outlined,
-        'video' => Icons.videocam_outlined,
-        'audio' => Icons.audiotrack_outlined,
-        _ => Icons.insert_drive_file_outlined,
-      };
-
-  /// `512 B` / `3.4 KB` / `12.0 MB`.
-  static String _sizeLabel(int bytes) {
-    if (bytes < 1024) return '$bytes B';
-    if (bytes < 1024 * 1024) return '${(bytes / 1024).toStringAsFixed(1)} KB';
-    return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
   }
 }
 

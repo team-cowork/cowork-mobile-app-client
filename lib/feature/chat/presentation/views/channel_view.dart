@@ -32,6 +32,7 @@ import '../blocs/dm_block/dm_block_bloc.dart';
 import '../utils/attachment_opener.dart';
 import '../widgets/attachment_image_preview.dart';
 import '../widgets/chat_message_row.dart';
+import '../widgets/file_share_channel_body.dart';
 import '../widgets/slash_command_suggestions.dart';
 
 class ChannelView extends StatelessWidget {
@@ -190,8 +191,22 @@ class ChannelView extends StatelessWidget {
                     ),
                   ),
                 ],
+                // 파일 공유 채널은 올라온 파일을 모아 보여 준다. 올리기는 이 대화 Bloc 이 한다.
+                ChannelType.file => [
+                  Expanded(
+                    child: FileShareChannelBody(
+                      channelId: channelId,
+                      uploads: [
+                        for (final message in data.messages)
+                          if (message.upload != null) message,
+                      ],
+                      openUrl: openUrl,
+                      pickFiles: pickFiles,
+                    ),
+                  ),
+                ],
                 // 종류를 모두 적어, 새 종류가 생기면 어디에 보일지 컴파일 단계에서 정하게 한다.
-                ChannelType.file || ChannelType.voice => const [
+                ChannelType.voice => const [
                   Expanded(child: _UnsupportedChannel()),
                 ],
               },
@@ -358,7 +373,7 @@ class _DmBlockedNotice extends StatelessWidget {
       state is AsyncSuccess<DmBlockData> && state.data.isBlocked;
 }
 
-/// 앱에서 아직 열 수 없는 종류(파일·음성)의 채널 본문.
+/// 앱에서 아직 열 수 없는 종류(음성)의 채널 본문.
 class _UnsupportedChannel extends StatelessWidget {
   const _UnsupportedChannel();
 

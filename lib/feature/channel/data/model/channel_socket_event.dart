@@ -40,6 +40,7 @@ sealed class ChannelSocketEvent {
       name: channelName,
       :viewType,
       :projectId,
+      :position,
     ) = payload;
     return switch (event.name) {
       // 홈은 같은 id 의 채널을 통째로 바꾸므로, 이름이나 유형이 빠진 채 오면 기존 값을
@@ -56,6 +57,7 @@ sealed class ChannelSocketEvent {
             name: channelName,
             type: channelTypeOf(viewType),
             projectId: projectId,
+            position: position,
           ),
         ),
       'channel:deleted' || 'channel:access:revoked' when channelId != null =>
