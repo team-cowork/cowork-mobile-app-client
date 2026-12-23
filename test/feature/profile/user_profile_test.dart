@@ -133,5 +133,23 @@ void main() {
       expect(UserProfile.fromUser(user, id: 2).status, UserStatus.doNotDisturb);
       expect(UserStatus.doNotDisturb.label, '방해 금지');
     });
+
+    test('고른 상태가 만료되면 접속 상태를 따른다', () {
+      const user = UserResponse(
+        id: 2,
+        name: '서연',
+        status: 'online',
+        customStatus: 'DO_NOT_DISTURB',
+        statusExpiresAt: '2026-12-22T09:00:00Z',
+      );
+      UserStatus statusAt(DateTime now) =>
+          UserProfile.fromUser(user, id: 2, now: now).status;
+
+      expect(
+        statusAt(DateTime.utc(2026, 12, 22, 8, 59)),
+        UserStatus.doNotDisturb,
+      );
+      expect(statusAt(DateTime.utc(2026, 12, 22, 9)), UserStatus.online);
+    });
   });
 }
