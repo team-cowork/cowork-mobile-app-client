@@ -20,6 +20,9 @@ typedef ChannelHeader = ({
   String description,
   int? teamId,
   ChannelType type,
+
+  /// 채널이 속한 프로젝트. 슬래시 커맨드(`/issue`)가 이 프로젝트에 이슈를 만든다.
+  int? projectId,
 });
 
 /// channel 서비스의 채널 저장소.
@@ -51,6 +54,7 @@ class ChannelRepository {
       description: channel.description ?? '',
       teamId: channel.teamId,
       type: channelTypeOf(channel.viewType),
+      projectId: channel.projectId,
     );
   }
 
