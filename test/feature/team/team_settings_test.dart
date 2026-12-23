@@ -517,6 +517,9 @@ void main() {
       final server = FakeTeamServer()..roles = [_admin];
       final results = await pumpSettings(tester, server);
 
+      // 연동·역할 설정이 늘어 화면 아래에 있어 스크롤해 보이게 한다.
+      await tester.ensureVisible(find.text('팀 삭제'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('팀 삭제'));
       await tester.pumpAndSettle();
       expect(find.text('팀을 삭제할까요?'), findsOneWidget);
@@ -534,6 +537,9 @@ void main() {
         ..failing.add('DELETE /team/teams/1');
       final results = await pumpSettings(tester, server);
 
+      // 연동·역할 설정이 늘어 화면 아래에 있어 스크롤해 보이게 한다.
+      await tester.ensureVisible(find.text('팀 삭제'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('팀 삭제'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('삭제'));
@@ -554,6 +560,9 @@ void main() {
       await pumpSettings(tester, server);
       server.calls.clear();
 
+      // 연동·역할 설정이 늘어 화면 아래에 있어 스크롤해 보이게 한다.
+      await tester.ensureVisible(find.text('팀 삭제'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('팀 삭제'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('취소'));
