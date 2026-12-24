@@ -174,6 +174,20 @@ class ChannelSettingsView extends StatelessWidget {
                             ),
                           ],
                         ),
+                        // 텍스트 채널은 슬로우 모드, 음성 채널은 음성 설정. 종류는 그 화면이
+                        // 서버에서 읽는다.
+                        SettingsSection(
+                          title: '세부 설정',
+                          children: [
+                            SettingsTile(
+                              label: '슬로우 모드·음성 설정',
+                              trailing: _chevron,
+                              onTap: () => context.push(
+                                '/chat/channel/$channelId/preferences',
+                              ),
+                            ),
+                          ],
+                        ),
                         SettingsSection(
                           title: '연동',
                           children: [

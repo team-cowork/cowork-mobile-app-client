@@ -95,6 +95,19 @@ class TeamSettingsView extends StatelessWidget {
                         _TeamInfo(settings: settings),
                         if (settings.canManage)
                           _profileSection(context, settings),
+                        // 태그 스팸 차단·닉네임 형식 안내. 바꿀 권한은 서버가 다시 확인한다.
+                        if (settings.canManage)
+                          SettingsSection(
+                            title: '세부 설정',
+                            children: [
+                              SettingsTile(
+                                label: '멘션·닉네임 설정',
+                                trailing: _chevron,
+                                onTap: () =>
+                                    context.push('/teams/$teamId/preferences'),
+                              ),
+                            ],
+                          ),
                         // 설치·해제 권한(`manage_github`)은 GitHub 화면에서 서버가 확인한다.
                         SettingsSection(
                           title: '연동',
