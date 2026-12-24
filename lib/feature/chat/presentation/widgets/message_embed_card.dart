@@ -111,7 +111,11 @@ class _PreviewImage extends StatefulWidget {
 }
 
 class _PreviewImageState extends State<_PreviewImage> {
-  bool _requested = false;
+  /// `이미지 보기` 를 누른 주소. 새 메시지가 오거나 화면 밖으로 밀리면 이 State 가 새로
+  /// 만들어지므로, 이미 받기로 한 이미지가 버튼으로 돌아가지 않게 State 밖에 둔다.
+  static final _requestedUrls = <String>{};
+
+  late bool _requested = _requestedUrls.contains(widget.url);
 
   @override
   Widget build(BuildContext context) {
@@ -122,7 +126,10 @@ class _PreviewImageState extends State<_PreviewImage> {
           label: '이미지 보기',
           variant: CoworkButtonVariant.weak,
           color: CoworkButtonColor.neutral,
-          onPressed: () => setState(() => _requested = true),
+          onPressed: () => setState(() {
+            _requestedUrls.add(widget.url);
+            _requested = true;
+          }),
         ),
       );
     }
