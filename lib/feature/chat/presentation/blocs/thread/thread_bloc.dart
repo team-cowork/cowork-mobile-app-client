@@ -108,6 +108,10 @@ class ThreadBloc extends Bloc<ThreadEvent, ThreadState> {
   /// [_creatingThreadId] 의 확정 확인 타이머.
   Timer? _createTimer;
 
+  /// 소켓(`thread:*`)으로 받거나 직접 바꿔 스레드 정보를 새로 받은 횟수. 스레드를 읽는
+  /// 사이 늘었으면 읽은 값이 그보다 오래됐으니 버린다.
+  int _threadRevision = 0;
+
   /// 이름을 바꾸는 중인지. 연달아 눌러 스레드를 두 번 만들지 않게 막는다.
   bool _renaming = false;
 
@@ -220,12 +224,14 @@ class ThreadBloc extends Bloc<ThreadEvent, ThreadState> {
     try {
       // 스레드를 읽지 못했던 채로는 새로 만들지 않는다. 이미 있으면 만들기가 실패한다.
       if (!_threadKnown) {
+        final revision = _threadRevision;
         final found = await _channelRepository.fetchThread(
           channelId,
           parentMessageId,
         );
-        // 읽는 사이 소켓으로 확정된 스레드를 늦게 온 빈 결과로 덮지 않는다.
-        if (found != null) _thread = found;
+        // 없으면 만들었는지 몰랐던 스레드도 만들지 못한 것이니 새로 만든다. 읽는 사이
+        // 소켓으로 바뀌었으면 그쪽이 더 최근이라 읽은 값을 버린다.
+        if (revision == _threadRevision) _thread = found;
         _threadKnown = true;
       }
       final before = _thread;
@@ -249,6 +255,7 @@ class ThreadBloc extends Bloc<ThreadEvent, ThreadState> {
           before.id,
           UpdateThreadRequest(name: name),
         );
+        _threadRevision++;
       }
       _emit(emit);
     } catch (e, s) {
@@ -275,6 +282,7 @@ class ThreadBloc extends Bloc<ThreadEvent, ThreadState> {
         thread.id,
         UpdateThreadRequest(isArchived: event.archived),
       );
+      _threadRevision++;
       _emit(emit);
     } catch (e, s) {
       Logger.e('스레드 보관 변경 실패', tag: 'Chat', error: e, stackTrace: s);
@@ -380,6 +388,7 @@ class ThreadBloc extends Bloc<ThreadEvent, ThreadState> {
     Emitter<ThreadState> emit,
   ) async {
     if (_root == null) return;
+    final revision = _threadRevision;
     final lookup = _lookUpThread();
     try {
       await _syncReplies();
@@ -388,13 +397,15 @@ class ThreadBloc extends Bloc<ThreadEvent, ThreadState> {
       return;
     }
     // 끊긴 사이 바뀐 이름·보관 여부를 맞춘다. 확정을 기다리는 스레드는 아직 목록에 없을
-    // 수 있어, 찾았을 때만 확정으로 본다.
+    // 수 있어, 찾았을 때만 확정으로 본다. 읽는 사이 소켓으로 바뀌었으면 읽은 값을 버린다.
     final (:thread, :known) = await lookup;
-    if (thread != null) {
-      _settle(thread);
-    } else if (known && _creatingThreadId == null) {
-      _thread = null;
-      _threadKnown = true;
+    if (revision == _threadRevision) {
+      if (thread != null) {
+        _settle(thread);
+      } else if (known && _creatingThreadId == null) {
+        _thread = null;
+        _threadKnown = true;
+      }
     }
     _emit(emit);
   }
@@ -459,6 +470,7 @@ class ThreadBloc extends Bloc<ThreadEvent, ThreadState> {
             thread.parentMessageId != parentMessageId) {
           return false;
         }
+        _threadRevision++;
         final before = _thread;
         _settle(thread);
         return before != thread;
@@ -469,6 +481,7 @@ class ThreadBloc extends Bloc<ThreadEvent, ThreadState> {
         }
         _rejectedThreadId = id;
         if (_thread?.id != id) return false;
+        _threadRevision++;
         if (_creatingThreadId == id) {
           _creatingThreadId = null;
           _createTimer?.cancel();

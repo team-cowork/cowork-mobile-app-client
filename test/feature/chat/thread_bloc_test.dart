@@ -668,6 +668,200 @@ void main() {
         hasLength(1),
       );
     });
+
+    test('공백뿐인 이름으로는 바꾸지 않는다', () async {
+      final gateway = _gateway();
+      final bloc = await _loaded(gateway, FakeChatSocket());
+      addTearDown(bloc.close);
+
+      bloc.add(const ThreadEvent.renamed('   '));
+      await pumpEventQueue();
+
+      expect(gateway.calls, isEmpty);
+      expect(_data(bloc).name, isNull);
+    });
+
+    test('확정된 스레드는 이름을 거듭 바꿀 수 있다', () async {
+      final gateway = _gateway()..threads = [thread()];
+      final bloc = await _loaded(gateway, FakeChatSocket());
+      addTearDown(bloc.close);
+      expect(_data(bloc).name, '배포 논의');
+
+      bloc.add(const ThreadEvent.renamed('첫 이름'));
+      await pumpEventQueue();
+      expect(_data(bloc).name, '첫 이름');
+      bloc.add(const ThreadEvent.renamed('두 번째 이름'));
+      await pumpEventQueue();
+
+      expect(_data(bloc).name, '두 번째 이름');
+      expect(
+        gateway.calls.where((c) => c == 'PATCH /channel/channels/10/threads/5'),
+        hasLength(2),
+      );
+      expect(
+        gateway.calls,
+        isNot(contains('POST /channel/channels/10/threads')),
+      );
+    });
+
+    test('스레드를 읽지 못한 채 열었으면 이름을 바꿀 때 다시 읽어 있는 스레드를 바꾼다', () async {
+      final gateway = _gateway()..threads = [thread()];
+      gateway.failingOnce.add('GET /channel/channels/10/threads');
+      final bloc = await _loaded(gateway, FakeChatSocket());
+      addTearDown(bloc.close);
+      expect(_data(bloc).name, isNull);
+
+      bloc.add(const ThreadEvent.renamed('새 이름'));
+      await pumpEventQueue();
+
+      // 이미 있는 스레드를 새로 만들면 서버가 거절하므로 만들지 않고 바꾼다.
+      expect(gateway.calls, contains('PATCH /channel/channels/10/threads/5'));
+      expect(
+        gateway.calls,
+        isNot(contains('POST /channel/channels/10/threads')),
+      );
+      expect(_data(bloc).name, '새 이름');
+      expect(_conversation(bloc).errorMessage, isNull);
+    });
+
+    /// 이름을 붙여 만들었지만 확정도 거부도 받지 못하고, 다시 읽기도 실패해 만들었는지
+    /// 모르는 채로 둔 Bloc.
+    Future<ThreadBloc> unconfirmed(
+      FakeMessageGateway gateway,
+      FakeChatSocket socket,
+    ) async {
+      final bloc = await _loaded(
+        gateway,
+        socket,
+        confirmTimeout: const Duration(milliseconds: 10),
+      );
+      gateway.failing = 'GET /channel/channels/10/threads';
+      bloc.add(const ThreadEvent.renamed('배포 논의'));
+      await bloc.stream.firstWhere(
+        (s) =>
+            s is AsyncSuccess<ThreadConversation> &&
+            s.data.errorMessage == '스레드를 만들었는지 확인하지 못했어요.',
+      );
+      gateway
+        ..failing = null
+        ..calls.clear();
+      return bloc;
+    }
+
+    test('만들었는지 모르는 스레드가 다시 읽어도 없으면 이름을 바꿀 때 새로 만든다', () async {
+      final gateway = _gateway();
+      final bloc = await unconfirmed(gateway, FakeChatSocket());
+      addTearDown(bloc.close);
+
+      bloc.add(const ThreadEvent.renamed('다시 붙인 이름'));
+      await pumpEventQueue();
+
+      // 서버에 없는 스레드를 바꾸려 하지 않고, 다시 읽어 없음을 확인한 뒤 새로 만든다.
+      expect(
+        gateway.calls.first,
+        startsWith('GET /channel/channels/10/threads'),
+      );
+      expect(gateway.calls, contains('POST /channel/channels/10/threads'));
+      expect(
+        gateway.calls,
+        isNot(contains('PATCH /channel/channels/10/threads/5')),
+      );
+      expect(_data(bloc).name, '다시 붙인 이름');
+    });
+
+    test('만들었는지 모르는 스레드를 다시 읽는 사이 확정되면 빈 결과로 덮지 않는다', () async {
+      final gateway = _gateway();
+      final socket = FakeChatSocket();
+      final bloc = await unconfirmed(gateway, socket);
+      addTearDown(bloc.close);
+      final read = Completer<void>();
+      final patch = Completer<void>();
+      gateway
+        ..callGates['GET /channel/channels/10/threads'] = read.future
+        ..callGates['PATCH /channel/channels/10/threads/5'] = patch.future;
+
+      bloc.add(const ThreadEvent.renamed('새 이름'));
+      await pumpEventQueue();
+      // 서버가 확정했지만 앞서 시작한 읽기에는 아직 없다.
+      socket.push('thread:created', thread());
+      await pumpEventQueue();
+      read.complete();
+      await pumpEventQueue();
+      gateway.threads = [thread()];
+      patch.complete();
+      await pumpEventQueue();
+
+      expect(gateway.calls, contains('PATCH /channel/channels/10/threads/5'));
+      expect(
+        gateway.calls,
+        isNot(contains('POST /channel/channels/10/threads')),
+      );
+      expect(_data(bloc).name, '새 이름');
+    });
+
+    test('다시 붙어 스레드를 읽는 사이 소켓으로 바뀐 이름·보관 여부를 덮지 않는다', () async {
+      final gateway = _gateway()..threads = [thread()];
+      final socket = FakeChatSocket();
+      final bloc = await _loaded(gateway, socket);
+      addTearDown(bloc.close);
+      final read = Completer<void>();
+      gateway.callGates['GET /channel/channels/10/threads'] = read.future;
+
+      socket.reconnect();
+      await pumpEventQueue();
+      socket.push('thread:updated', thread(name: '새 이름', archived: true));
+      await pumpEventQueue();
+      expect(_data(bloc).name, '새 이름');
+      // 읽기를 시작할 때의 옛 값이 늦게 돌아온다.
+      read.complete();
+      await pumpEventQueue();
+
+      expect(
+        gateway.calls,
+        contains(startsWith('GET /channel/channels/10/threads')),
+      );
+      expect(_data(bloc).name, '새 이름');
+      expect(_data(bloc).isArchived, isTrue);
+    });
+
+    test('다시 붙어 스레드를 읽는 사이 내가 바꾼 보관 여부를 덮지 않는다', () async {
+      final gateway = _gateway()..threads = [thread()];
+      final socket = FakeChatSocket();
+      final bloc = await _loaded(gateway, socket);
+      addTearDown(bloc.close);
+      final read = Completer<void>();
+      gateway.callGates['GET /channel/channels/10/threads'] = read.future;
+
+      socket.reconnect();
+      await pumpEventQueue();
+      bloc.add(const ThreadEvent.archivedChanged(true));
+      await pumpEventQueue();
+      expect(_data(bloc).isArchived, isTrue);
+      // 읽기를 시작할 때의 옛 값이 늦게 돌아온다.
+      gateway.threads = [thread()];
+      read.complete();
+      await pumpEventQueue();
+
+      expect(_data(bloc).isArchived, isTrue);
+    });
+
+    test('스레드를 읽지 못한 채 열었어도 다시 붙어 없음을 확인하면 이름을 바꿀 때 바로 만든다', () async {
+      final gateway = _gateway();
+      gateway.failingOnce.add('GET /channel/channels/10/threads');
+      final socket = FakeChatSocket();
+      final bloc = await _loaded(gateway, socket);
+      addTearDown(bloc.close);
+
+      socket.reconnect();
+      await pumpEventQueue();
+      gateway.calls.clear();
+      bloc.add(const ThreadEvent.renamed('배포 논의'));
+      await pumpEventQueue();
+
+      // 다시 붙을 때 없음을 확인했으니 또 읽지 않는다.
+      expect(gateway.calls, ['POST /channel/channels/10/threads']);
+      expect(_data(bloc).name, '배포 논의');
+    });
   });
 
   group('링크 미리보기 갱신은', () {
