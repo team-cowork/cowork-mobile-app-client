@@ -266,6 +266,59 @@ void main() {
       expect(_detail(bloc).revealedCredential, isNull);
     });
 
+    for (final status in [403, 404]) {
+      test('원문을 보는 중 $status 로 거절되면 원문을 버린다', () async {
+        final bloc = detailOf(_github);
+        await settle(bloc, const SharedAccountDetailEvent.credentialRevealed());
+        server
+          ..failing = 'POST /channel/channels/10/accounts/1/credential/copy'
+          ..failStatus = status;
+
+        final denied = await settle(
+          bloc,
+          const SharedAccountDetailEvent.credentialCopied(),
+        );
+
+        expect(denied.errorMessage, isNotNull);
+        expect(denied.revealedCredential, isNull);
+      });
+    }
+
+    test('원문을 보는 중 일시적으로 실패하면 원문은 둔다', () async {
+      final bloc = detailOf(_github);
+      await settle(bloc, const SharedAccountDetailEvent.credentialRevealed());
+      server.failing = 'POST /channel/channels/10/accounts/1/credential/copy';
+
+      final failed = await settle(
+        bloc,
+        const SharedAccountDetailEvent.credentialCopied(),
+      );
+
+      expect(failed.errorMessage, isNotNull);
+      expect(failed.revealedCredential, 'P@ssw0rd!');
+    });
+
+    test('고치기 전에 보낸 조회가 늦게 와도 고친 값을 덮지 않는다', () async {
+      final gate = Completer<void>();
+      server.gates['GET /channel/channels/10/accounts/1'] = gate.future;
+      final bloc = detailOf(_github)
+        ..add(const SharedAccountDetailEvent.requested());
+      await pumpEventQueue();
+      const edited = SharedAccount(
+        id: 1,
+        provider: SharedAccountProvider.github,
+        name: 'GitHub',
+        identifier: 'new@cowork.dev',
+      );
+      bloc.add(const SharedAccountDetailEvent.edited(edited));
+      await pumpEventQueue();
+
+      gate.complete();
+      await pumpEventQueue();
+
+      expect(_detail(bloc).account, edited);
+    });
+
     test('삭제하면 지웠다고 표시한다', () async {
       final data = await settle(
         detailOf(_github),

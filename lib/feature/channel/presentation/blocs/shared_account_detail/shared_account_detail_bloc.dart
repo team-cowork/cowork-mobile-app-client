@@ -1,3 +1,4 @@
+import 'package:dio/dio.dart';
 import 'package:equatable/equatable.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -51,12 +52,18 @@ class SharedAccountDetailBloc
 
   int get _accountId => _data.account.id;
 
+  /// 계정을 고친 횟수. 고치기 전에 보낸 조회의 응답을 가려낸다.
+  int _edits = 0;
+
   Future<void> _onLoad(
     SharedAccountDetailRequested event,
     Emitter<SharedAccountDetailState> emit,
   ) async {
+    final edits = _edits;
     try {
       final account = await _repository.fetchAccount(channelId, _accountId);
+      // 기다리는 사이 고쳤으면 이 응답은 고치기 전 값일 수 있다.
+      if (edits != _edits) return;
       emit(SharedAccountDetailState.success(_data.copyWith(account: account)));
     } catch (e, s) {
       Logger.e('공유 계정 상세 조회 실패', tag: 'SharedAccount', error: e, stackTrace: s);
@@ -144,11 +151,14 @@ class SharedAccountDetailBloc
   void _onEdited(
     SharedAccountEdited event,
     Emitter<SharedAccountDetailState> emit,
-  ) => emit(
-    SharedAccountDetailState.success(
-      _data.copyWith(account: event.account, hide: true, notice: '계정을 고쳤어요.'),
-    ),
-  );
+  ) {
+    _edits++;
+    emit(
+      SharedAccountDetailState.success(
+        _data.copyWith(account: event.account, hide: true, notice: '계정을 고쳤어요.'),
+      ),
+    );
+  }
 
   Future<void> _onDelete(
     SharedAccountDeleteRequested event,
@@ -173,6 +183,8 @@ class SharedAccountDetailBloc
     }
   }
 
+  /// 실패를 알린다. 권한이 없어졌거나(403) 계정이 지워졌으면(404) 보이던 비밀번호도
+  /// 버린다. 다시 보려면 서버가 권한을 확인한다.
   void _fail(
     Emitter<SharedAccountDetailState> emit,
     Object error,
@@ -182,6 +194,9 @@ class SharedAccountDetailBloc
       _data.copyWith(
         busy: false,
         deleting: false,
+        hide:
+            error is DioException &&
+            const {403, 404}.contains(error.response?.statusCode),
         errorMessage: failureMessageOf(error, fallback),
       ),
     ),

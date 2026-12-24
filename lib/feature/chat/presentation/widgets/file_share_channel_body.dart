@@ -199,7 +199,11 @@ class _FileShareContentState extends State<_FileShareContent> {
   Widget _list(ChannelFileList data) {
     // 최근에 올린 것이 위에 오도록 뒤집는다. 파일 목록도 최신순이다.
     final uploads = widget.uploads.reversed.toList();
-    if (uploads.isEmpty && data.files.isEmpty) {
+    // 불러온 파일을 다 지워도 이전 파일이 남아 있으면 더 보기를 둔다.
+    if (uploads.isEmpty &&
+        data.files.isEmpty &&
+        !data.hasMore &&
+        !data.loadingMore) {
       return const Center(
         child: Padding(
           padding: EdgeInsets.all(AppSpacing.s16),

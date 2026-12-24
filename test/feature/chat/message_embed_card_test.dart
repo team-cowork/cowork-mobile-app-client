@@ -80,6 +80,20 @@ void main() {
     expect(rowTaps, 0);
   });
 
+  testWidgets('대표 이미지는 누르기 전에는 요청하지 않는다', (tester) async {
+    await pumpRow(tester, [
+      const ChatEmbed(
+        url: 'https://example.com/a',
+        title: '제목',
+        imageUrl: 'https://example.com/a.png',
+      ),
+    ]);
+
+    // Image 위젯이 없으면 주소로 나가는 요청도 없다.
+    expect(find.byType(Image), findsNothing);
+    expect(find.text('이미지 보기'), findsOneWidget);
+  });
+
   testWidgets('대표 이미지를 받지 못하면 자리를 남기지 않는다', (tester) async {
     const plain = ChatEmbed(url: 'https://example.com/a', title: '제목');
     await pumpRow(tester, [plain]);
@@ -89,9 +103,11 @@ void main() {
       const ChatEmbed(
         url: 'https://example.com/a',
         title: '제목',
-        imageUrl: 'https://example.com/a.png',
+        imageUrl: 'https://example.com/failed.png',
       ),
     ]);
+    await tester.tap(find.text('이미지 보기'));
+    await tester.pump();
     // 테스트의 HTTP 는 늘 400 이라 이미지를 받지 못한다.
     await tester.runAsync(() => Future<void>.delayed(Duration.zero));
     await tester.pumpAndSettle();
@@ -99,6 +115,24 @@ void main() {
     expect(find.byType(Image), findsOneWidget);
     expect(tester.takeException(), isNull);
     expect(tester.getSize(find.byType(MessageEmbedCard)).height, height);
+  });
+
+  testWidgets('이미지 보기를 누른 뒤 줄이 새로 만들어져도 버튼으로 돌아가지 않는다', (tester) async {
+    const embed = ChatEmbed(
+      url: 'https://example.com/a',
+      title: '제목',
+      imageUrl: 'https://example.com/kept.png',
+    );
+    await pumpRow(tester, [embed]);
+    await tester.tap(find.text('이미지 보기'));
+    await tester.pump();
+
+    // 새 메시지가 오거나 스크롤로 화면 밖에 나갔다 온 것처럼 줄을 없앴다 다시 만든다.
+    await tester.pumpWidget(const SizedBox.shrink());
+    await pumpRow(tester, [embed]);
+
+    expect(find.byType(Image), findsOneWidget);
+    expect(find.text('이미지 보기'), findsNothing);
   });
 
   group('링크 열기는', () {

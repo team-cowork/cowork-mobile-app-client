@@ -33,6 +33,7 @@ class Profile extends Equatable {
     UserResponse me, {
     String? localAvatarPath,
     Map<DateTime, int> commitsByDay = const {},
+    DateTime? now,
   }) {
     final nickname = _text(me.nickname);
     final specialty = _text(me.specialty);
@@ -40,14 +41,22 @@ class Profile extends Equatable {
     final studentNumber = _text(me.studentNumber);
     final major = _text(me.major);
     final roles = me.roles;
-    final customStatus = _text(me.customStatus);
 
     return Profile(
       name: _text(me.name) ?? '',
       avatarUrl: _text(me.profileImageUrl) ?? '',
       localAvatarPath: localAvatarPath,
-      status: UserStatus.of(presence: me.status, custom: me.customStatus),
-      customStatus: customStatus == null ? null : UserStatus.from(customStatus),
+      status: UserStatus.of(
+        presence: me.status,
+        custom: me.customStatus,
+        expiresAt: me.statusExpiresAt,
+        now: now,
+      ),
+      customStatus: UserStatus.customOf(
+        me.customStatus,
+        expiresAt: me.statusExpiresAt,
+        now: now,
+      ),
       statusMessage: _text(me.statusMessage) ?? '',
       subtitle: [
         if (nickname != null) '@$nickname',
@@ -94,7 +103,7 @@ class Profile extends Equatable {
   /// 접속 상태. 아바타 오른쪽 아래 점 색으로 나타난다.
   final UserStatus status;
 
-  /// 사용자가 고른 상태. 고른 적 없으면 null 이다. 상태 설정 시트의 초기 선택값.
+  /// 사용자가 고른 상태. 고른 적 없거나 만료됐으면 null 이다. 상태 설정 시트의 초기 선택값.
   final UserStatus? customStatus;
 
   /// 상태 메시지 (예: PR 리뷰 환영 🙌). 없으면 빈 문자열.
@@ -144,7 +153,11 @@ class UserProfile extends Equatable {
   });
 
   /// `GET /users/{id}` 응답을 시트 모델로 바꾼다. 빈 문자열은 "없음"으로 본다.
-  factory UserProfile.fromUser(UserResponse user, {required int id}) {
+  factory UserProfile.fromUser(
+    UserResponse user, {
+    required int id,
+    DateTime? now,
+  }) {
     final nickname = _text(user.nickname);
     final specialty = _text(user.specialty);
     final studentNumber = _text(user.studentNumber);
@@ -155,7 +168,12 @@ class UserProfile extends Equatable {
       id: user.id ?? id,
       name: _text(user.name) ?? nickname ?? '',
       avatarUrl: _text(user.profileImageUrl) ?? '',
-      status: UserStatus.of(presence: user.status, custom: user.customStatus),
+      status: UserStatus.of(
+        presence: user.status,
+        custom: user.customStatus,
+        expiresAt: user.statusExpiresAt,
+        now: now,
+      ),
       statusMessage: _text(user.statusMessage) ?? '',
       description: _text(user.description) ?? '',
       subtitle: [

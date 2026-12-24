@@ -30,6 +30,9 @@ abstract class ChannelEventResponse with _$ChannelEventResponse {
     /// 팀 채널 목록에서의 순서. 다른 사람이 순서를 바꾸면 옮겨진 채널마다
     /// `channel:updated` 로 새 값이 온다.
     int? position,
+
+    /// 보관됐는지. 보관·복원도 `channel:updated` 로 온다. 오래된 서버는 보내지 않는다.
+    @Default(false) bool archived,
   }) = _ChannelEventResponse;
 
   factory ChannelEventResponse.fromJson(Map<String, dynamic> json) =>

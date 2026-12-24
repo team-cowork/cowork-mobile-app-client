@@ -110,7 +110,8 @@ class PullActionsBar extends StatelessWidget {
       context,
       title: '이 PR을 머지할까요?',
       message:
-          '${detail.headRef} 의 커밋을 하나로 합쳐 ${detail.baseRef} 에 머지해요. (squash merge)',
+          '${detail.headRef} 의 커밋을 하나로 합쳐 ${detail.baseRef} 에 머지해요. (squash merge)\n'
+          '같은 저장소의 브랜치면 머지한 뒤 ${detail.headRef} 브랜치도 삭제돼요.',
       confirmLabel: '머지',
       cancelLabel: '취소',
     );

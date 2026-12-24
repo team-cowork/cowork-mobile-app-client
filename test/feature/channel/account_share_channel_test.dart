@@ -180,6 +180,30 @@ void main() {
     expect(tester.widget<CoworkButton>(submit).enabled, isTrue);
   });
 
+  testWidgets('비밀번호를 적고 서비스를 바꿔도 보이는 값 그대로 보낸다', (tester) async {
+    await pumpBody(tester);
+
+    await tester.tap(find.text('계정 등록'));
+    await tester.pumpAndSettle();
+    await tester.enterText(field('비밀번호'), 'old-secret');
+    await tester.tap(find.text('직접 입력'));
+    await tester.pumpAndSettle();
+    await tester.enterText(field('서비스 이름'), 'Jira');
+    await tester.pump();
+
+    final shown = tester.widget<TextField>(field('비밀번호')).controller!.text;
+    final submit = find.widgetWithText(CoworkButton, '등록');
+    await tester.ensureVisible(submit);
+    await tester.tap(submit);
+    await tester.pumpAndSettle();
+
+    expect(shown, 'old-secret');
+    expect(
+      server.bodies['POST /channel/channels/10/accounts']!['credential'],
+      shown,
+    );
+  });
+
   testWidgets('등록이 실패하면 시트에 사유를 보이고 입력값을 둔다', (tester) async {
     server
       ..failing = 'POST /channel/channels/10/accounts'

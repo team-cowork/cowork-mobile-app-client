@@ -677,6 +677,26 @@ void main() {
       expect(find.text('멤버 2명'), findsOneWidget);
     });
 
+    testWidgets('이름이 같거나 비면 멤버와 추가 시트에 id 를 붙여 가린다', (tester) async {
+      final server = FakeRoleServer();
+      server.members[4] = {1};
+      server.names
+        ..[3] = '김철수'
+        ..[4] = '';
+      await pump(tester, server);
+      await tester.tap(find.text('디자이너'));
+      await tester.pumpAndSettle();
+
+      await tester.scrollUntilVisible(find.text('멤버 추가'), 200);
+      expect(find.text('김철수 (ID 2)'), findsOneWidget);
+      await tester.tap(find.text('멤버 추가'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('김철수 (ID 3)'), findsOneWidget);
+      expect(find.text('알 수 없음 (ID 4)'), findsOneWidget);
+      expect(find.text('나'), findsOneWidget);
+    });
+
     testWidgets('역할을 만들면 이름을 받아 목록에 넣는다', (tester) async {
       final server = FakeRoleServer();
       await pump(tester, server);

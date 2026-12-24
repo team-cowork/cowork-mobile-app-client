@@ -73,13 +73,19 @@ class ProjectGithubReposBloc
     }
   }
 
-  /// 이 프로젝트에 속한 채널. 웹훅 채널을 앞에 두고, 나머지는 서버 순서 그대로다.
+  /// 이 프로젝트에 속한, 알림을 받을 수 있는 채널. 웹훅 채널을 앞에 두고, 나머지는 서버 순서
+  /// 그대로다. 알림은 메시지로 오므로 메시지를 보여 주는 채팅·웹훅 채널만 고르게 한다.
   Future<List<Channel>> _projectChannels() async {
     final teamId = project.teamId;
     if (teamId == null) return const [];
     final channels = [
       for (final channel in await _channels.fetchChannels(teamId))
-        if (channel.projectId == project.id) channel,
+        if (channel.projectId == project.id &&
+            const {
+              ChannelType.chat,
+              ChannelType.webhook,
+            }.contains(channel.type))
+          channel,
     ];
     return [
       ...channels.where((c) => c.type == ChannelType.webhook),

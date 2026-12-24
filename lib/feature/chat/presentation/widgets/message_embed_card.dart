@@ -83,8 +83,9 @@ class MessageEmbedCard extends StatelessWidget {
                         ),
                       ),
                     ],
-                    // 받기 전·받지 못한 이미지는 간격까지 없애도록 이미지가 직접 띄운다.
-                    if (imageUrl != null) _PreviewImage(url: imageUrl),
+                    // 받지 못한 이미지는 간격까지 없애도록 이미지가 직접 띄운다.
+                    if (imageUrl != null)
+                      _PreviewImage(key: ValueKey(imageUrl), url: imageUrl),
                   ],
                 ),
               ),
@@ -96,20 +97,47 @@ class MessageEmbedCard extends StatelessWidget {
   }
 }
 
-/// 대표 이미지. 사이트 원본 주소라 받지 못할 수 있고, 받기 전과 받지 못했을 때는 자리를
-/// 남기지 않는다.
-class _PreviewImage extends StatelessWidget {
-  const _PreviewImage({required this.url});
+/// 대표 이미지. `이미지 보기` 를 눌러야 받는다.
+///
+/// 사이트가 정한 원본 주소라, 바로 받으면 메시지를 읽기만 해도 그 사이트에 IP 와 읽은
+/// 시각이 전해진다. 받는 중이거나 받지 못했을 때는 자리를 남기지 않는다.
+class _PreviewImage extends StatefulWidget {
+  const _PreviewImage({required this.url, super.key});
 
   final String url;
 
   @override
+  State<_PreviewImage> createState() => _PreviewImageState();
+}
+
+class _PreviewImageState extends State<_PreviewImage> {
+  /// `이미지 보기` 를 누른 주소. 새 메시지가 오거나 화면 밖으로 밀리면 이 State 가 새로
+  /// 만들어지므로, 이미 받기로 한 이미지가 버튼으로 돌아가지 않게 State 밖에 둔다.
+  static final _requestedUrls = <String>{};
+
+  late bool _requested = _requestedUrls.contains(widget.url);
+
+  @override
   Widget build(BuildContext context) {
+    if (!_requested) {
+      return Padding(
+        padding: const EdgeInsets.only(top: AppSpacing.s8),
+        child: CoworkButton(
+          label: '이미지 보기',
+          variant: CoworkButtonVariant.weak,
+          color: CoworkButtonColor.neutral,
+          onPressed: () => setState(() {
+            _requestedUrls.add(widget.url);
+            _requested = true;
+          }),
+        ),
+      );
+    }
     // 원본이 커도 보일 크기 안으로 비율을 지켜 줄여 풀어 메모리를 아낀다.
     final ratio = MediaQuery.devicePixelRatioOf(context);
     return Image(
       image: ResizeImage(
-        NetworkImage(url),
+        NetworkImage(widget.url),
         width: (MessageEmbedCard.maxWidth * ratio).round(),
         height: (MessageEmbedCard.imageMaxHeight * ratio).round(),
         policy: ResizeImagePolicy.fit,

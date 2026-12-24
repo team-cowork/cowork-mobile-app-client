@@ -168,7 +168,9 @@ class ChannelView extends StatelessWidget {
                       ),
                       child: _MessageComposer(
                         pickFiles: pickFiles,
-                        showsCommands: !_isDirect,
+                        // 보낼 때와 같은 기준(채널에 팀이 있는지)으로 추천한다. 알림에서
+                        // 열면 경로만으로는 DM 인지 모른다.
+                        showsCommands: !data.isDirect,
                       ),
                     ),
                   ),

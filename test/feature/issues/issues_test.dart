@@ -396,6 +396,16 @@ void main() {
       expect(find.text('연결된 저장소가 없어요'), findsOneWidget);
     });
 
+    testWidgets('처음부터 이슈를 못 읽어도 저장소 관리로 갈 수 있다', (tester) async {
+      await pumpIssues(
+        tester,
+        FakeIssueServer()..failing = 'GET /project/projects/me',
+      );
+
+      expect(find.text('다시 시도'), findsOneWidget);
+      expect(find.bySemanticsLabel('저장소 관리'), findsOneWidget);
+    });
+
     testWidgets('저장소 관리에 다녀오면 연결된 저장소를 다시 읽는다', (tester) async {
       final server = FakeIssueServer();
       final linked = server.repos;

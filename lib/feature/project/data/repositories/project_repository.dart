@@ -20,19 +20,32 @@ class ProjectRepository {
   /// 팀에서 내가 볼 수 있는 프로젝트를 서버 순서(position) 그대로.
   ///
   /// 페이지 응답이지만 팀 프로젝트는 많지 않아 웹처럼 한 쪽에 크게 받는다.
+  ///
+  /// 순서를 바꿀 때 서버가 볼 수 있는 프로젝트 id 를 빠짐없이 요구해 끝 페이지까지 읽는다.
   Future<List<ProjectSummaryResponse>> fetchTeamProjects(int teamId) async {
-    final content = unwrapPayload(
-      (await _dio.get<String>(
-            '/projects',
-            queryParameters: {'teamId': teamId, 'size': _pageSize},
-          )).data ??
-          '',
-    )['content'];
-    if (content is! List) return const [];
-    return [
-      for (final json in content.whereType<Map<String, dynamic>>())
-        ProjectSummaryResponse.fromJson(json),
-    ];
+    // 읽는 사이 순서가 바뀌면 같은 프로젝트가 두 페이지에 올 수 있어 id 로 겹침을 없앤다.
+    final projects = <int, ProjectSummaryResponse>{};
+    for (var page = 0; ; page++) {
+      final content = unwrapPayload(
+        (await _dio.get<String>(
+              '/projects',
+              queryParameters: {
+                'teamId': teamId,
+                'size': _pageSize,
+                if (page > 0) 'page': page,
+              },
+            )).data ??
+            '',
+      )['content'];
+      if (content is! List) break;
+      final known = projects.length;
+      for (final json in content.whereType<Map<String, dynamic>>()) {
+        final project = ProjectSummaryResponse.fromJson(json);
+        projects.putIfAbsent(project.id, () => project);
+      }
+      if (content.length < _pageSize || projects.length == known) break;
+    }
+    return projects.values.toList();
   }
 
   /// 프로젝트를 만들고 서버가 저장한 프로젝트를 돌려준다.

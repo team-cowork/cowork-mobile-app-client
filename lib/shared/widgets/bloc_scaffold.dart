@@ -23,6 +23,7 @@ class BlocScaffold<B extends BlocBase<AsyncState<T>>, T>
     this.appBar,
     this.bottomNavigationBar,
     this.floatingActionButton,
+    this.failureHeader,
   });
 
   /// 화면 진입 시 Bloc을 만들고 최초 로드 이벤트를 넣는다.
@@ -41,6 +42,9 @@ class BlocScaffold<B extends BlocBase<AsyncState<T>>, T>
   final Widget? bottomNavigationBar;
   final Widget? floatingActionButton;
 
+  /// 실패 화면 위에 둘 머리. 조회에 실패해도 다른 화면으로 갈 길을 남길 때 쓴다.
+  final WidgetBuilder? failureHeader;
+
   @override
   Widget build(BuildContext context) {
     return BlocProvider<B>(
@@ -51,22 +55,36 @@ class BlocScaffold<B extends BlocBase<AsyncState<T>>, T>
         floatingActionButton: floatingActionButton,
         body: BlocBuilder<B, AsyncState<T>>(
           builder: (context, state) => switch (state) {
-            AsyncFailure<T>(:final message) => Center(
-              child: Padding(
-                padding: const EdgeInsets.all(AppSpacing.s16),
-                child: CoworkErrorState(
-                  title: errorTitle,
-                  // 서버가 사유를 줬으면 그걸 보여준다. 없으면 기본 문구.
-                  description: message ?? '잠시 후 다시 시도해 주세요.',
-                  retryLabel: '다시 시도',
-                  onRetry: () => onRetry(context),
-                ),
-              ),
-            ),
+            AsyncFailure<T>(:final message) => _failure(context, message),
             AsyncSuccess<T>(:final data) => builder(context, data),
             _ => const Center(child: CoworkLoadingPane()),
           },
         ),
+      ),
+    );
+  }
+
+  Widget _failure(BuildContext context, String? message) {
+    final error = Center(
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpacing.s16),
+        child: CoworkErrorState(
+          title: errorTitle,
+          // 서버가 사유를 줬으면 그걸 보여준다. 없으면 기본 문구.
+          description: message ?? '잠시 후 다시 시도해 주세요.',
+          retryLabel: '다시 시도',
+          onRetry: () => onRetry(context),
+        ),
+      ),
+    );
+    final header = failureHeader;
+    if (header == null) return error;
+    return SafeArea(
+      child: Column(
+        children: [
+          header(context),
+          Expanded(child: error),
+        ],
       ),
     );
   }

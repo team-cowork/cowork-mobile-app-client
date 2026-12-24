@@ -310,7 +310,7 @@ class _WebhookChannelSheet extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.symmetric(vertical: AppSpacing.s12),
             child: Text(
-              '프로젝트에 속한 채널이 없어요.',
+              '알림을 받을 수 있는 채널이 없어요.',
               style: AppFont.subtextM.copyWith(color: AppColors.neutral300),
             ),
           ),

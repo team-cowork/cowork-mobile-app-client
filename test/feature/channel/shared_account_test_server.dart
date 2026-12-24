@@ -28,6 +28,9 @@ class FakeSharedAccountServer implements HttpClientAdapter {
   int failStatus = 500;
   String failMessage = '서버 오류';
 
+  /// 요청별로 걸어 두면 그때의 응답을 만든 뒤 Future 가 끝날 때까지 붙잡는다.
+  final gates = <String, Future<void>>{};
+
   static const _base = '/channel/channels/10/accounts';
 
   int _nextId = 100;
@@ -92,6 +95,11 @@ class FakeSharedAccountServer implements HttpClientAdapter {
         return _json({'message': '저장된 credential이 없습니다.'}, 404);
       }
       return _ok({'credential': credential});
+    }
+    if (gates[call] case final gate?) {
+      final response = _ok(accounts[index]);
+      await gate;
+      return response;
     }
     return switch (match.group(1)) {
       'GET' => _ok(accounts[index]),

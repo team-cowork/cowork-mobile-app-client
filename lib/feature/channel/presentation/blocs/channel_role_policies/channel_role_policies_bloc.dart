@@ -16,8 +16,10 @@ part 'channel_role_policies_state.dart';
 /// 채널 권한 화면 상태를 관리하는 Bloc. 역할마다 이 채널에서 권한을 허용·거부하거나
 /// 역할 기본값을 따르게 둔다.
 ///
-/// 바꾼 값은 먼저 화면에 보이고 서버에 보낸다. 서버는 역할 정책을 통째로 바꾸므로, 한
-/// 역할의 저장이 끝날 때까지 그 역할의 다른 변경은 받지 않는다. 거절되면 서버 정책을 다시
+/// 바꾼 값은 먼저 화면에 보이고 서버에 보낸다. 서버는 역할 정책을 통째로 바꾸므로, 보내기
+/// 직전에 최신 정책을 읽어 바꾼 권한 하나만 고친다. 그러지 않으면 화면을 연 뒤 다른
+/// 관리자가 저장한 값을 지운다. 서버에 버전 검사가 없어 읽기와 저장 사이의 짧은 틈은 남는다.
+/// 한 역할의 저장이 끝날 때까지 그 역할의 다른 변경은 받지 않는다. 거절되면 서버 정책을 다시
 /// 읽어 맞추고, 못 읽으면 이전 값으로 되돌린다. 결과를 모르면(시간 초과) 그대로 둔다.
 class ChannelRolePoliciesBloc
     extends Bloc<ChannelRolePoliciesEvent, ChannelRolePoliciesState> {
@@ -85,8 +87,42 @@ class ChannelRolePoliciesBloc
     if (data.savingRoleIds.contains(role.roleId)) return;
     if (role.overrideOf(event.key) == event.value) return;
 
-    final before = role.overrides;
-    final sending = role.overridesWith(event.key, event.value);
+    _replace(
+      emit,
+      role.roleId,
+      role.overridesWith(event.key, event.value),
+      saving: true,
+    );
+    final ChannelRolePolicy latest;
+    try {
+      final server = await _policyRepository.fetchOverrides(channelId);
+      latest = role.withOverrides(server[role.roleId] ?? const {});
+    } catch (e, s) {
+      Logger.e(
+        '채널 권한 최신 값 조회 실패',
+        tag: 'ChannelRolePolicies',
+        error: e,
+        stackTrace: s,
+      );
+      if (isClosed) return;
+      _replace(
+        emit,
+        role.roleId,
+        role.overrides,
+        saving: false,
+        error: _failureMessageOf(e),
+      );
+      return;
+    }
+    if (isClosed) return;
+    // 다른 관리자가 이미 같은 값으로 바꿨으면 보낼 것이 없다.
+    if (latest.overrideOf(event.key) == event.value) {
+      _replace(emit, role.roleId, latest.overrides, saving: false);
+      return;
+    }
+
+    final before = latest.overrides;
+    final sending = latest.overridesWith(event.key, event.value);
     _replace(emit, role.roleId, sending, saving: true);
     try {
       final saved = await _policyRepository.savePolicy(

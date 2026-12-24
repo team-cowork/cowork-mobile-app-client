@@ -1179,7 +1179,20 @@ void main() {
     });
 
     testWidgets('DM 에서는 커맨드를 추천하지 않는다', (tester) async {
-      await pumpChannel(tester, FakeMessageGateway(), dmName: '도윤');
+      final gateway = FakeMessageGateway();
+      gateway.channel['teamId'] = null;
+      await pumpChannel(tester, gateway, dmName: '도윤');
+
+      await tester.enterText(find.byType(TextField), '/');
+      await tester.pump();
+
+      expect(find.text('/issue 제목'), findsNothing);
+    });
+
+    testWidgets('DM 인지 모르고 열어도 채널에 팀이 없으면 커맨드를 추천하지 않는다', (tester) async {
+      final gateway = FakeMessageGateway();
+      gateway.channel['teamId'] = null;
+      await pumpChannel(tester, gateway);
 
       await tester.enterText(find.byType(TextField), '/');
       await tester.pump();

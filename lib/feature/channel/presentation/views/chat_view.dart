@@ -805,12 +805,21 @@ class _PendingInviteOpenerState extends State<_PendingInviteOpener> {
   late final PendingInvite _invite;
   late final StreamSubscription<void> _received;
 
+  /// 이 위젯이 띄운 참여 시트가 떠 있는지. 새 링크가 오면 이 시트만 바꿔 띄운다.
+  bool _joining = false;
+
   @override
   void initState() {
     super.initState();
     _invite = context.read<PendingInvite>();
-    _received = _invite.received.listen((_) => _scheduleOpen());
-    _scheduleOpen();
+    _received = _invite.received.listen((_) => _scheduleOpen(notify: true));
+  }
+
+  /// 처음 놓일 때와, 위에 쌓인 화면이 닫혀 홈이 다시 보일 때 불린다.
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (ModalRoute.isCurrentOf(context) ?? true) _scheduleOpen();
   }
 
   @override
@@ -819,19 +828,46 @@ class _PendingInviteOpenerState extends State<_PendingInviteOpener> {
     super.dispose();
   }
 
-  /// 링크는 라우터가 홈으로 돌아오는 도중에 들어온다. 홈 위에 쌓였던 화면이 걷힌 뒤에
-  /// 띄워야 시트가 그 화면과 같이 닫히지 않는다.
-  void _scheduleOpen() {
+  /// 받아 둔 코드가 있고 홈이 보이면 참여 시트를 띄운다. 위에 다른 화면이나 시트가 있으면
+  /// 작성 중인 내용을 지우지 않게 두고, [notify] 면 나중에 띄운다고 알린다.
+  ///
+  /// 시트를 닫고 바로 다음 화면을 여는 흐름(새 노트 등)이 끊기지 않게 프레임이 끝난 뒤
+  /// 확인한다.
+  void _scheduleOpen({bool notify = false}) {
     WidgetsBinding.instance
       ..addPostFrameCallback((_) {
-        if (!mounted) return;
-        final code = _invite.take();
-        if (code == null) return;
-        // 링크는 page 만 걷는다. 떠 있던 시트·대화상자 위에 또 쌓이지 않게 닫는다.
-        Navigator.of(context).popUntil((route) => route.settings is Page);
-        ChatView._joinTeam(context, inviteCode: code);
+        if (!mounted || _invite.code == null) return;
+        final home = ModalRoute.of(context);
+        if (_joining) {
+          Navigator.of(context).popUntil((route) => route == home);
+        } else if (home != null && !home.isCurrent) {
+          if (notify) {
+            ScaffoldMessenger.of(context)
+              ..hideCurrentSnackBar()
+              ..showSnackBar(
+                const SnackBar(
+                  content: Text('초대 링크를 받았어요. 지금 화면을 닫으면 참여할 수 있어요.'),
+                ),
+              );
+          }
+          return;
+        }
+        _open(_invite.take()!);
       })
       ..ensureVisualUpdate();
+  }
+
+  int _opened = 0;
+
+  Future<void> _open(String code) async {
+    final opened = ++_opened;
+    _joining = true;
+    try {
+      await ChatView._joinTeam(context, inviteCode: code);
+    } finally {
+      // 새 코드로 바꿔 띄웠으면 앞 시트가 끝난 것으로 표시하지 않는다.
+      if (opened == _opened) _joining = false;
+    }
   }
 
   @override

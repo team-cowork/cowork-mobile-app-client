@@ -300,12 +300,19 @@ class FakeChatServer implements HttpClientAdapter {
       return _respond(options, failCreateProject, () => _createProject(body));
     }
     if (path == '/project/projects') {
-      final teamId = int.parse(options.uri.queryParameters['teamId']!);
+      final query = options.uri.queryParameters;
+      final teamId = int.parse(query['teamId']!);
       await projectGates[teamId];
+      final all = projects[teamId] ?? const [];
+      final size = int.parse(query['size'] ?? '20');
+      final start = int.parse(query['page'] ?? '0') * size;
       return _respond(
         options,
         failProjects,
-        () => {'content': projects[teamId] ?? const [], 'last': true},
+        () => {
+          'content': all.skip(start).take(size).toList(),
+          'last': start + size >= all.length,
+        },
       );
     }
     return _json({'message': '없는 경로: $path'}, 404);

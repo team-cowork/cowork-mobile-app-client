@@ -260,6 +260,62 @@ void main() {
       expect(_data(bloc).errorMessage, '(403) 프로젝트 관리 권한이 없습니다.');
     });
 
+    test('이름을 연달아 바꾸고 나중 것이 실패하면 먼저 저장된 이름으로 되돌린다', () async {
+      final gateway = _FakeProjectGateway();
+      final bloc = await _loaded(gateway);
+      addTearDown(bloc.close);
+      const patch = 'PATCH /project/projects/7';
+      final first = Completer<void>();
+      final second = Completer<void>();
+      gateway.gates[patch] = first.future;
+
+      bloc.add(const ProjectSettingsEvent.nameChanged('B'));
+      await pumpEventQueue();
+      gateway.gates[patch] = second.future;
+      bloc.add(const ProjectSettingsEvent.nameChanged('C'));
+      await pumpEventQueue();
+      // 앞 저장이 끝나기 전에는 다음 저장을 보내지 않는다.
+      expect(gateway.calls, hasLength(1));
+
+      first.complete();
+      await pumpEventQueue();
+      expect(gateway.calls, hasLength(2));
+      gateway.rejections[patch] = (500, '서버 오류');
+      second.complete();
+      await pumpEventQueue();
+
+      expect(_data(bloc).settings.name, 'B');
+      expect(_data(bloc).errorMessage, '(500) 서버 오류');
+    });
+
+    test('먼저 바꾼 이름이 늦게 실패해도 나중에 저장된 이름을 지우지 않는다', () async {
+      final gateway = _FakeProjectGateway();
+      final bloc = await _loaded(gateway);
+      addTearDown(bloc.close);
+      const patch = 'PATCH /project/projects/7';
+      final first = Completer<void>();
+      final second = Completer<void>();
+      gateway.rejections[patch] = (500, '서버 오류');
+      gateway.gates[patch] = first.future;
+
+      bloc.add(const ProjectSettingsEvent.nameChanged('B'));
+      await pumpEventQueue();
+      gateway.gates[patch] = second.future;
+      bloc.add(const ProjectSettingsEvent.nameChanged('C'));
+      await pumpEventQueue();
+      first.complete();
+      await pumpEventQueue();
+      expect(gateway.calls, hasLength(2));
+      expect(_data(bloc).settings.name, 'C');
+
+      gateway.rejections.clear();
+      second.complete();
+      await pumpEventQueue();
+
+      expect(_data(bloc).settings.name, 'C');
+      expect(gateway.project['name'], 'C');
+    });
+
     test('보던 프로젝트가 지워지면 닫을 사유를 싣는다', () async {
       final socket = FakeChatSocket();
       final bloc = await _loaded(_FakeProjectGateway(), socket: socket);

@@ -294,6 +294,45 @@ void main() {
       expect(_data(bloc).errorMessage, isNull);
     });
 
+    test('그사이 다른 관리자가 바꾼 권한은 지우지 않고 고른 권한만 바꾼다', () async {
+      final server = FakePolicyServer();
+      final bloc = await _loaded(server);
+      addTearDown(bloc.close);
+      server.policies[3] = {'message_pin': true};
+
+      bloc.add(
+        const ChannelRolePoliciesEvent.overrideChanged(
+          roleId: 3,
+          key: 'message_send',
+          value: PermissionOverride.deny,
+        ),
+      );
+      await _saved(bloc, 3);
+
+      expect(server.policies[3], {'message_pin': true, 'message_send': false});
+      expect(_data(bloc).roleOf(3)!.overrides, server.policies[3]);
+    });
+
+    test('최신 정책을 읽지 못하면 보내지 않고 되돌린다', () async {
+      final server = FakePolicyServer();
+      final bloc = await _loaded(server);
+      addTearDown(bloc.close);
+      server.failing.add('GET /channel/channels/10/role-policies');
+
+      bloc.add(
+        const ChannelRolePoliciesEvent.overrideChanged(
+          roleId: 3,
+          key: 'message_send',
+          value: PermissionOverride.allow,
+        ),
+      );
+      await _saved(bloc, 3);
+
+      expect(server.calls.where((c) => c.startsWith('PUT')), isEmpty);
+      expect(_data(bloc).roleOf(3)!.overrides, {'message_pin': false});
+      expect(_data(bloc).errorMessage, isNotNull);
+    });
+
     test('마지막 덮어쓴 권한을 기본으로 돌리면 정책을 지운다', () async {
       final server = FakePolicyServer();
       final bloc = await _loaded(server);
@@ -308,7 +347,7 @@ void main() {
       );
       await _saved(bloc, 3);
 
-      expect(server.calls.first, 'DELETE $_policyPath');
+      expect(server.calls, contains('DELETE $_policyPath'));
       expect(_data(bloc).roleOf(3)!.overrides, isEmpty);
     });
 
@@ -507,8 +546,9 @@ void main() {
       expect(find.text('1개 변경'), findsNWidgets(2));
     });
 
-    testWidgets('관리자 역할은 기본값이 모두 허용으로 보인다', (tester) async {
+    testWidgets('관리자 역할은 거부로 덮어써도 모두 허용으로 보이고 바꿀 수 없다', (tester) async {
       final server = FakePolicyServer();
+      server.policies[5] = {'message_send': false};
       server.roles = [
         {
           'id': 5,
@@ -523,6 +563,15 @@ void main() {
 
       expect(find.text('기본(허용)'), findsNWidgets(2));
       expect(find.text('기본(거부)'), findsNothing);
+      expect(
+        find.text('관리자 역할은 채널 권한 제한을 받지 않아 모든 권한이 늘 허용돼요.'),
+        findsOneWidget,
+      );
+      expect(find.text('모두 허용', skipOffstage: false), findsOneWidget);
+
+      await tester.tap(find.text('거부').first, warnIfMissed: false);
+      await tester.pumpAndSettle();
+      expect(server.calls.where((c) => c.startsWith('PUT')), isEmpty);
     });
 
     testWidgets('바꾸기가 실패하면 사유를 알린다', (tester) async {

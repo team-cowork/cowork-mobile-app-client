@@ -18,9 +18,28 @@ enum UserStatus {
   };
 
   /// 점에 보일 상태. 사용자가 고른 상태가 있으면 그걸, 고른 적 없으면(null)
-  /// 서버가 정하는 접속 상태를 따른다.
-  static UserStatus of({String? presence, String? custom}) =>
-      custom == null || custom.isEmpty ? from(presence) : from(custom);
+  /// 서버가 정하는 접속 상태를 따른다. 고른 상태는 [expiresAt] 이 되면 끝난다. 서버는 만료돼도
+  /// 고른 상태를 지우지 않고 내려준다.
+  static UserStatus of({
+    String? presence,
+    String? custom,
+    String? expiresAt,
+    DateTime? now,
+  }) => customOf(custom, expiresAt: expiresAt, now: now) ?? from(presence);
+
+  /// 아직 끝나지 않은, 사용자가 고른 상태. 고른 적 없거나 만료됐으면 null.
+  static UserStatus? customOf(
+    String? custom, {
+    String? expiresAt,
+    DateTime? now,
+  }) {
+    if (custom == null || custom.isEmpty) return null;
+    final expires = DateTime.tryParse(expiresAt ?? '');
+    if (expires != null && !(now ?? DateTime.now()).isBefore(expires)) {
+      return null;
+    }
+    return from(custom);
+  }
 
   /// 화면에 보일 상태 이름.
   String get label => switch (this) {

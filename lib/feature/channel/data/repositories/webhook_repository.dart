@@ -25,7 +25,10 @@ typedef IssuedWebhook = ({Webhook webhook, String? secret});
 /// 다시 넘긴다.
 class WebhookRepository {
   WebhookRepository(AuthRepository auth)
-    : this.withDio(createAuthedDio(ApiService.channel, auth));
+    : this.withDio(
+        // 생성·재발급 응답에 서명된 실행 주소와 비밀키가 들어 있다.
+        createAuthedDio(ApiService.channel, auth, logResponseBody: false),
+      );
 
   WebhookRepository.withDio(this._dio);
 
