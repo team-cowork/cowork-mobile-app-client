@@ -58,8 +58,26 @@ class TransferOwnerSheet extends StatelessWidget {
       for (final user in await profiles.fetchDisplayNames(userIds))
         user.id: user.displayName,
     };
-    return [for (final id in userIds) chatAuthorOf(id, names[id] ?? '')];
+    return _distinguishable([
+      for (final id in userIds) chatAuthorOf(id, names[id] ?? ''),
+    ]);
   }
+
+  /// 이름을 못 읽었거나 같은 이름이 또 있으면 이름에 id 를 붙인다. 되돌릴 수 없는
+  /// 일이라 목록과 확인창에서 누구인지 가려낼 수 있어야 한다.
+  static List<ProfileEntity> _distinguishable(List<ProfileEntity> members) => [
+    for (final member in members)
+      if (isUnknownChatAuthor(member) ||
+          members.any((m) => m.id != member.id && m.name == member.name))
+        ProfileEntity(
+          id: member.id,
+          name: '${member.name} (ID ${member.id})',
+          avatarInitial: member.avatarInitial,
+          avatarUrl: member.avatarUrl,
+        )
+      else
+        member,
+  ];
 
   @override
   Widget build(BuildContext context) {

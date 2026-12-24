@@ -664,6 +664,31 @@ void main() {
         expect(server.calls, contains('GET /user/users/batch'));
       });
 
+      testWidgets('이름이 겹치거나 비면 목록과 확인창에 id 를 붙인다', (tester) async {
+        final server = ownedServer()
+          ..memberIds = [1, 2, 3, 4, 5]
+          ..names.addAll({2: '김철수', 3: '김철수', 4: '', 5: '이멤버'});
+        await pumpSettings(tester, server);
+
+        await openSheet(tester);
+
+        expect(find.text('김철수 (ID 2)'), findsOneWidget);
+        expect(find.text('김철수 (ID 3)'), findsOneWidget);
+        expect(find.text('알 수 없음 (ID 4)'), findsOneWidget);
+        expect(find.text('이멤버'), findsOneWidget);
+
+        await tester.tap(find.text('김철수 (ID 3)'));
+        await tester.pumpAndSettle();
+        expect(find.textContaining('"김철수 (ID 3)"님이 팀 소유자가 되고'), findsOneWidget);
+        await tester.tap(find.text('이전'));
+        await tester.pumpAndSettle();
+
+        expect(server.bodies['PUT /team/teams/1/ownership'], {
+          'targetUserId': 3,
+        });
+        expect(find.text('"김철수 (ID 3)"님에게 소유권을 넘겼어요.'), findsOneWidget);
+      });
+
       testWidgets('멤버를 골라 넘기면 설정을 다시 읽어 소유자가 아닌 화면이 된다', (tester) async {
         final server = ownedServer();
         await pumpSettings(tester, server);
