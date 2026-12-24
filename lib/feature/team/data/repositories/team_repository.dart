@@ -12,6 +12,7 @@ import '../model/requests/create_invite_request.dart';
 import '../model/requests/create_team_request.dart';
 import '../model/requests/invite_members_request.dart';
 import '../model/requests/team_icon_upload_request.dart';
+import '../model/requests/transfer_team_ownership_request.dart';
 import '../model/requests/update_team_icon_request.dart';
 import '../model/requests/update_team_request.dart';
 import '../model/responses/invite_response.dart';
@@ -193,6 +194,16 @@ class TeamRepository {
 
   /// 팀 삭제. 채널·멤버·역할이 함께 지워진다. `delete_team` 권한이 필요하다.
   Future<void> deleteTeam(int teamId) => _dio.delete<String>('/teams/$teamId');
+
+  /// [teamId] 팀의 소유권을 [targetUserId] 멤버에게 넘긴다. 넘긴 사람은 일반 멤버가 된다.
+  ///
+  /// 현재 소유자만 할 수 있다(아니면 403). 나에게 넘기면 400, 멤버가 아니면 404, 서버가
+  /// 권한을 맞추는 중이면 503 으로 실패한다.
+  Future<void> transferOwnership(int teamId, int targetUserId) =>
+      _dio.put<String>(
+        '/teams/$teamId/ownership',
+        data: TransferTeamOwnershipRequest(targetUserId: targetUserId).toJson(),
+      );
 
   /// [teamId] 팀의 초대 코드. 만료·무효화된 코드도 섞여 온다.
   ///

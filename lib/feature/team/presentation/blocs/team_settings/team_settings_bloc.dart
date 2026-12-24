@@ -83,6 +83,7 @@ class TeamSettingsBloc extends Bloc<TeamSettingsEvent, TeamSettingsState> {
           iconUrl: team.iconUrl,
           canManage: false,
           canDelete: false,
+          isOwner: team.isOwnedBy(myId),
         ),
         permissions,
       ),

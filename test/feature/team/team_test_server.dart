@@ -28,6 +28,12 @@ class FakeTeamServer implements HttpClientAdapter {
   /// 나(1)의 팀 1 역할. 모든 멤버에게 붙는 기본 역할만 있고 권한이 없다.
   List<Map<String, dynamic>> roles = [roleJson()];
 
+  /// 팀 1 멤버의 사용자 id. 나(1)도 들어 있다.
+  List<int> memberIds = [1, 2, 3];
+
+  /// 사용자 id → 이름. `/users/batch` 가 돌려준다.
+  final names = <int, String>{1: '나', 2: '김소유', 3: '이멤버'};
+
   final calls = <String>[];
 
   /// 요청 본문. JSON 이면 디코드한 값, 스토리지 업로드면 바이트 수다.
@@ -100,7 +106,27 @@ class FakeTeamServer implements HttpClientAdapter {
         () => null,
         empty: true,
       ),
+      'GET /team/teams/1/members' => _respond(
+        call,
+        () => [
+          for (final id in memberIds)
+            {'userId': id, 'role': id == team['ownerId'] ? 'OWNER' : 'MEMBER'},
+        ],
+      ),
+      'PUT /team/teams/1/ownership' => _respond(call, () {
+        team['ownerId'] = (body! as Map<String, dynamic>)['targetUserId'];
+        return team;
+      }),
       'GET /user/users/me' => _respond(call, () => {'id': 1, 'name': '나'}),
+      'GET /user/users/batch' => _respond(
+        call,
+        () => {
+          'users': [
+            for (final id in uri.queryParameters['ids']!.split(','))
+              {'id': int.parse(id), 'name': names[int.parse(id)] ?? ''},
+          ],
+        },
+      ),
       _ => _json({'message': '없는 경로: $call'}, 404),
     };
   }
